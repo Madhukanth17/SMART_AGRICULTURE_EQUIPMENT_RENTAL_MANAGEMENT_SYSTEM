@@ -34,7 +34,10 @@ class _AddEquipmentScreenState extends State<AddEquipmentScreen> {
   final _locationService = LocationService();
   final _imagePicker = ImagePicker();
 
-  String _selectedType = EquipmentModel.categories.first;
+  static final List<String> _selectableCategories =
+      EquipmentModel.categories.where((c) => c != 'All').toList();
+
+  String _selectedType = _selectableCategories.first;
   File? _pickedImageFile;
   Uint8List? _pickedImageBytes;
   bool _useDefaultPhoto = true;
@@ -100,6 +103,7 @@ class _AddEquipmentScreenState extends State<AddEquipmentScreen> {
       );
       if (picked != null) {
         final bytes = await picked.readAsBytes();
+        if (!mounted) return;
         setState(() {
           _pickedImageBytes = bytes;
           if (!kIsWeb) {
@@ -109,6 +113,7 @@ class _AddEquipmentScreenState extends State<AddEquipmentScreen> {
         });
       }
     } catch (e) {
+      if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text('Failed to pick photo: $e'),
@@ -268,513 +273,532 @@ class _AddEquipmentScreenState extends State<AddEquipmentScreen> {
   Widget build(BuildContext context) {
     final catColor = _getCategoryColor(_selectedType);
 
-    return Center(
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 680),
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
-          child: Form(
-            key: _formKey,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                // Vibrant Header Banner
-                Container(
-                  padding: const EdgeInsets.all(18),
-                  decoration: BoxDecoration(
-                    gradient: LinearGradient(
-                      colors: [const Color(0xFF1B5E20), catColor.withOpacity(0.9)],
-                      begin: Alignment.topLeft,
-                      end: Alignment.bottomRight,
-                    ),
-                    borderRadius: BorderRadius.circular(18),
-                    boxShadow: [
-                      BoxShadow(
-                        color: Colors.black.withOpacity(0.08),
-                        blurRadius: 10,
-                        offset: const Offset(0, 4),
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final isWide = constraints.maxWidth >= 820;
+        return Center(
+          child: ConstrainedBox(
+            constraints: BoxConstraints(maxWidth: isWide ? 1020 : 580),
+            child: SingleChildScrollView(
+              padding: EdgeInsets.symmetric(
+                horizontal: isWide ? 20 : 12,
+                vertical: isWide ? 14 : 10,
+              ),
+              child: Form(
+                key: _formKey,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    // Compact Header Banner
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                      decoration: BoxDecoration(
+                        gradient: LinearGradient(
+                          colors: [const Color(0xFF1B5E20), catColor.withValues(alpha: 0.9)],
+                          begin: Alignment.topLeft,
+                          end: Alignment.bottomRight,
+                        ),
+                        borderRadius: BorderRadius.circular(14),
                       ),
-                    ],
-                  ),
-                  child: Row(
-                    children: [
-                      Container(
-                        padding: const EdgeInsets.all(12),
-                        decoration: BoxDecoration(
-                          color: Colors.white.withOpacity(0.2),
-                          shape: BoxShape.circle,
-                        ),
-                        child: const Icon(
-                          Icons.agriculture_rounded,
-                          color: Colors.white,
-                          size: 32,
-                        ),
-                      ),
-                      const SizedBox(width: 14),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            const Text(
-                              'List Farm Equipment',
-                              style: TextStyle(
-                                fontSize: 18,
-                                fontWeight: FontWeight.w900,
-                                color: Colors.white,
-                              ),
-                            ),
-                            const SizedBox(height: 4),
-                            Text(
-                              'Rent your machinery to local farmers • Pay cash before taking machinery',
-                              style: TextStyle(
-                                fontSize: 12,
-                                color: Colors.white.withOpacity(0.9),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(height: 16),
-
-                // Card 1: Machine Basic Info
-                Card(
-                  elevation: 2,
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-                  child: Padding(
-                    padding: const EdgeInsets.all(18),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Row(
-                          children: [
-                            Icon(Icons.category_rounded, color: catColor, size: 20),
-                            const SizedBox(width: 8),
-                            const Text(
-                              'Machine Classification & Details',
-                              style: TextStyle(fontWeight: FontWeight.bold, fontSize: 15, color: Color(0xFF1B5E20)),
-                            ),
-                          ],
-                        ),
-                        const Divider(height: 20),
-
-                        // Equipment Type Dropdown
-                        const Text('Equipment Category', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 13)),
-                        const SizedBox(height: 6),
-                        DropdownButtonFormField<String>(
-                          value: _selectedType,
-                          decoration: InputDecoration(
-                            filled: true,
-                            fillColor: const Color(0xFFF9FBF8),
-                            contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-                            border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
-                            focusedBorder: OutlineInputBorder(
-                              borderRadius: BorderRadius.circular(12),
-                              borderSide: BorderSide(color: catColor, width: 2),
-                            ),
-                          ),
-                          items: EquipmentModel.categories.map((type) {
-                            return DropdownMenuItem(
-                              value: type,
-                              child: Row(
-                                children: [
-                                  Container(
-                                    width: 10,
-                                    height: 10,
-                                    decoration: BoxDecoration(
-                                      shape: BoxShape.circle,
-                                      color: _getCategoryColor(type),
-                                    ),
-                                  ),
-                                  const SizedBox(width: 10),
-                                  Text(type, style: const TextStyle(fontWeight: FontWeight.w600)),
-                                ],
-                              ),
-                            );
-                          }).toList(),
-                          onChanged: (val) {
-                            if (val != null) setState(() => _selectedType = val);
-                          },
-                        ),
-                        const SizedBox(height: 16),
-
-                        // Equipment Title / Model
-                        const Text('Machine Name & Model', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 13)),
-                        const SizedBox(height: 6),
-                        TextFormField(
-                          controller: _nameController,
-                          decoration: InputDecoration(
-                            hintText: 'e.g. Mahindra 575 DI 45 HP Tractor',
-                            filled: true,
-                            fillColor: const Color(0xFFF9FBF8),
-                            contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-                            border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
-                          ),
-                          validator: (val) {
-                            if (val == null || val.trim().isEmpty) {
-                              return 'Please enter the equipment name';
-                            }
-                            return null;
-                          },
-                        ),
-                        const SizedBox(height: 16),
-
-                        // Power HP & Fuel Row
-                        Row(
-                          children: [
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  const Text('Power / Capacity', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 13)),
-                                  const SizedBox(height: 6),
-                                  TextFormField(
-                                    controller: _hpController,
-                                    decoration: InputDecoration(
-                                      hintText: 'e.g. 45 HP or 6-Foot',
-                                      filled: true,
-                                      fillColor: const Color(0xFFF9FBF8),
-                                      contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
-                                      border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                            const SizedBox(width: 12),
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  const Text('Fuel / Drive Type', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 13)),
-                                  const SizedBox(height: 6),
-                                  TextFormField(
-                                    controller: _fuelController,
-                                    decoration: InputDecoration(
-                                      hintText: 'e.g. Diesel / PTO',
-                                      filled: true,
-                                      fillColor: const Color(0xFFF9FBF8),
-                                      contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
-                                      border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                          ],
-                        ),
-                        const SizedBox(height: 16),
-
-                        // Daily Rent Rate
-                        const Text('Rent Price per Day (₹)', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 13)),
-                        const SizedBox(height: 6),
-                        TextFormField(
-                          controller: _priceController,
-                          keyboardType: TextInputType.number,
-                          decoration: InputDecoration(
-                            prefixText: '₹ ',
-                            prefixStyle: const TextStyle(fontWeight: FontWeight.w900, color: Color(0xFF1B5E20)),
-                            hintText: 'e.g. 1500',
-                            filled: true,
-                            fillColor: const Color(0xFFF9FBF8),
-                            contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-                            border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
-                          ),
-                          validator: (val) {
-                            if (val == null || double.tryParse(val.trim()) == null) {
-                              return 'Please enter a valid daily rental rate';
-                            }
-                            return null;
-                          },
-                        ),
-                        const SizedBox(height: 16),
-
-                        // Description
-                        const Text('Features & Condition (Optional)', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 13)),
-                        const SizedBox(height: 6),
-                        TextFormField(
-                          controller: _descriptionController,
-                          maxLines: 2,
-                          decoration: InputDecoration(
-                            hintText: 'e.g. Excellent condition with driver option, low diesel consumption.',
-                            filled: true,
-                            fillColor: const Color(0xFFF9FBF8),
-                            contentPadding: const EdgeInsets.all(12),
-                            border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 16),
-
-                // Card 2: Equipment Photo Section
-                Card(
-                  elevation: 2,
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-                  child: Padding(
-                    padding: const EdgeInsets.all(18),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Row(
-                          children: [
-                            const Icon(Icons.photo_camera_rounded, color: Color(0xFF0288D1), size: 20),
-                            const SizedBox(width: 8),
-                            const Text(
-                              'Equipment Photograph',
-                              style: TextStyle(fontWeight: FontWeight.bold, fontSize: 15, color: Color(0xFF1B5E20)),
-                            ),
-                          ],
-                        ),
-                        const Divider(height: 20),
-
-                        // Photo Preview (100% Web and Mobile Safe using Image.memory)
-                        ClipRRect(
-                          borderRadius: BorderRadius.circular(14),
-                          child: Container(
-                            height: 190,
-                            width: double.infinity,
-                            color: Colors.grey[200],
-                            child: _pickedImageBytes != null
-                                ? Image.memory(_pickedImageBytes!, fit: BoxFit.cover)
-                                : Image.network(
-                                    EquipmentModel.getDefaultImage(_selectedType),
-                                    fit: BoxFit.cover,
-                                    errorBuilder: (_, __, ___) => Container(
-                                      color: Colors.grey[300],
-                                      child: const Icon(Icons.agriculture, size: 60, color: Color(0xFF1B5E20)),
-                                    ),
-                                  ),
-                          ),
-                        ),
-                        const SizedBox(height: 12),
-
-                        // Photo Options Buttons
-                        Row(
-                          children: [
-                            Expanded(
-                              flex: 2,
-                              child: ElevatedButton.icon(
-                                onPressed: () => _pickImage(ImageSource.gallery),
-                                icon: Icon(kIsWeb ? Icons.folder_open : Icons.photo_library, size: 16),
-                                label: Text(
-                                  kIsWeb ? 'Choose from File Manager' : 'Gallery',
-                                  style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold),
-                                ),
-                                style: ElevatedButton.styleFrom(
-                                  backgroundColor: const Color(0xFF1B5E20),
-                                  foregroundColor: Colors.white,
-                                  padding: const EdgeInsets.symmetric(vertical: 10),
-                                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-                                ),
-                              ),
-                            ),
-                            if (!kIsWeb) ...[
-                              const SizedBox(width: 8),
-                              Expanded(
-                                flex: 2,
-                                child: OutlinedButton.icon(
-                                  onPressed: () => _pickImage(ImageSource.camera),
-                                  icon: const Icon(Icons.camera_alt, size: 16),
-                                  label: const Text('Camera', style: TextStyle(fontSize: 12)),
-                                  style: OutlinedButton.styleFrom(
-                                    padding: const EdgeInsets.symmetric(vertical: 10),
-                                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-                                  ),
-                                ),
-                              ),
-                            ],
-                            const SizedBox(width: 8),
-                            Expanded(
-                              flex: 1,
-                              child: OutlinedButton(
-                                onPressed: () {
-                                  setState(() {
-                                    _pickedImageBytes = null;
-                                    _pickedImageFile = null;
-                                    _useDefaultPhoto = true;
-                                  });
-                                },
-                                style: OutlinedButton.styleFrom(
-                                  padding: const EdgeInsets.symmetric(vertical: 10),
-                                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-                                ),
-                                child: const Text('Default', style: TextStyle(fontSize: 12)),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 16),
-
-                // Card 3: Location Section
-                Card(
-                  elevation: 2,
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-                  child: Padding(
-                    padding: const EdgeInsets.all(18),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        const Row(
-                          children: [
-                            Icon(Icons.location_on_rounded, color: Color(0xFF7B1FA2), size: 20),
-                            SizedBox(width: 8),
-                            Text(
-                              'Equipment Location',
-                              style: TextStyle(fontWeight: FontWeight.bold, fontSize: 15, color: Color(0xFF1B5E20)),
-                            ),
-                          ],
-                        ),
-                        const Divider(height: 20),
-
-                        // Toggle Radio: GPS vs Manual
-                        Row(
-                          children: [
-                            Radio<bool>(
-                              value: true,
-                              groupValue: _useGpsLocation,
-                              activeColor: const Color(0xFF1B5E20),
-                              onChanged: (val) {
-                                if (val != null) setState(() => _useGpsLocation = val);
-                              },
-                            ),
-                            const Text('Auto-detect GPS Location', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
-                          ],
-                        ),
-                        Row(
-                          children: [
-                            Radio<bool>(
-                              value: false,
-                              groupValue: _useGpsLocation,
-                              activeColor: const Color(0xFF1B5E20),
-                              onChanged: (val) {
-                                if (val != null) setState(() => _useGpsLocation = val);
-                              },
-                            ),
-                            const Text('Enter Address Manually', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
-                          ],
-                        ),
-                        const SizedBox(height: 10),
-
-                        if (_useGpsLocation) ...[
+                      child: Row(
+                        children: [
                           Container(
-                            padding: const EdgeInsets.all(14),
+                            padding: const EdgeInsets.all(8),
                             decoration: BoxDecoration(
-                              color: const Color(0xFFE8F5E9),
-                              borderRadius: BorderRadius.circular(12),
-                              border: Border.all(color: const Color(0xFF2E7D32).withOpacity(0.3)),
+                              color: Colors.white.withValues(alpha: 0.18),
+                              shape: BoxShape.circle,
                             ),
-                            child: Row(
+                            child: const Icon(Icons.agriculture_rounded, color: Colors.white, size: 22),
+                          ),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
-                                const Icon(Icons.my_location, color: Color(0xFF2E7D32)),
-                                const SizedBox(width: 10),
-                                Expanded(
-                                  child: Text(
-                                    _gpsCoordinates ?? 'Fetching GPS coordinates...',
-                                    style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13),
+                                const Text(
+                                  'List Farm Equipment',
+                                  style: TextStyle(
+                                    fontSize: 15.5,
+                                    fontWeight: FontWeight.w900,
+                                    color: Colors.white,
                                   ),
                                 ),
-                                if (_isFetchingLocation)
-                                  const SizedBox(
-                                    width: 16,
-                                    height: 16,
-                                    child: CircularProgressIndicator(strokeWidth: 2),
-                                  )
-                                else
-                                  IconButton(
-                                    icon: const Icon(Icons.refresh, size: 20, color: Color(0xFF1B5E20)),
-                                    onPressed: _fetchGpsLocation,
-                                    tooltip: 'Refresh GPS',
+                                Text(
+                                  'Rent your machinery to local farmers • Pay cash before taking machinery',
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    fontSize: 11.5,
+                                    color: Colors.white.withValues(alpha: 0.9),
                                   ),
+                                ),
                               ],
                             ),
                           ),
-                        ] else ...[
-                          TextFormField(
-                            controller: _manualAddressController,
-                            maxLines: 2,
-                            decoration: InputDecoration(
-                              hintText: 'Enter Village, Mandal/Tehsil, District',
-                              filled: true,
-                              fillColor: const Color(0xFFF9FBF8),
-                              border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
-                            ),
-                          ),
                         ],
-                      ],
+                      ),
                     ),
-                  ),
-                ),
-                const SizedBox(height: 16),
+                    const SizedBox(height: 10),
 
-                // Notice Banner: Pay cash before taking machinery
-                Container(
-                  padding: const EdgeInsets.all(14),
-                  decoration: BoxDecoration(
-                    color: const Color(0xFFFFF8E1),
-                    borderRadius: BorderRadius.circular(14),
-                    border: Border.all(color: const Color(0xFFF9A825).withOpacity(0.5)),
-                  ),
-                  child: const Row(
+                    if (isWide)
+                      Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Expanded(flex: 6, child: _buildMachineDetailsCard(catColor)),
+                          const SizedBox(width: 14),
+                          Expanded(flex: 5, child: _buildMediaLocationSubmitColumn()),
+                        ],
+                      )
+                    else ...[
+                      _buildMachineDetailsCard(catColor),
+                      const SizedBox(height: 10),
+                      _buildMediaLocationSubmitColumn(),
+                    ],
+                    const SizedBox(height: 12),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        );
+      },
+    );
+  }
+
+  InputDecoration _denseFieldDecoration({
+    String? hintText,
+    String? prefixText,
+    Color? focusedColor,
+  }) {
+    return InputDecoration(
+      isDense: true,
+      hintText: hintText,
+      prefixText: prefixText,
+      prefixStyle: const TextStyle(fontWeight: FontWeight.w900, color: Color(0xFF1B5E20)),
+      filled: true,
+      fillColor: const Color(0xFFF9FBF8),
+      contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+      border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
+      focusedBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(10),
+        borderSide: BorderSide(color: focusedColor ?? const Color(0xFF1B5E20), width: 1.6),
+      ),
+    );
+  }
+
+  Widget _buildMachineDetailsCard(Color catColor) {
+    return Card(
+      elevation: 1.5,
+      margin: EdgeInsets.zero,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+      child: Padding(
+        padding: const EdgeInsets.all(14),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Icon(Icons.category_rounded, color: catColor, size: 18),
+                const SizedBox(width: 6),
+                const Text(
+                  'Machine Classification & Details',
+                  style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14, color: Color(0xFF1B5E20)),
+                ),
+              ],
+            ),
+            const Divider(height: 14),
+
+            // Category + Name
+            const Text('Equipment Category', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 12)),
+            const SizedBox(height: 4),
+            DropdownButtonFormField<String>(
+              initialValue: _selectedType,
+              isExpanded: true,
+              decoration: _denseFieldDecoration(focusedColor: catColor),
+              items: _selectableCategories.map((type) {
+                return DropdownMenuItem(
+                  value: type,
+                  child: Row(
                     children: [
-                      Icon(Icons.payments_outlined, color: Color(0xFFF57F17), size: 22),
-                      SizedBox(width: 10),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              'Payment Term: Pay cash before taking machinery',
-                              style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13, color: Color(0xFFF57F17)),
-                            ),
-                            Text(
-                              'Farmers will pay in full cash directly to you when taking or receiving the machinery.',
-                              style: TextStyle(fontSize: 11, color: Colors.black87),
-                            ),
-                          ],
+                      Container(
+                        width: 9,
+                        height: 9,
+                        decoration: BoxDecoration(
+                          shape: BoxShape.circle,
+                          color: _getCategoryColor(type),
                         ),
+                      ),
+                      const SizedBox(width: 8),
+                      Text(type, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
+                    ],
+                  ),
+                );
+              }).toList(),
+              onChanged: (val) {
+                if (val != null) setState(() => _selectedType = val);
+              },
+            ),
+            const SizedBox(height: 10),
+
+            const Text('Machine Name & Model', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 12)),
+            const SizedBox(height: 4),
+            TextFormField(
+              controller: _nameController,
+              style: const TextStyle(fontSize: 13),
+              decoration: _denseFieldDecoration(hintText: 'e.g. Mahindra 575 DI 45 HP Tractor'),
+              validator: (val) {
+                if (val == null || val.trim().isEmpty) {
+                  return 'Please enter the equipment name';
+                }
+                return null;
+              },
+            ),
+            const SizedBox(height: 10),
+
+            // Power, Fuel & Rent Price in one compact row
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Text('Power / Size', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 12)),
+                      const SizedBox(height: 4),
+                      TextFormField(
+                        controller: _hpController,
+                        style: const TextStyle(fontSize: 13),
+                        decoration: _denseFieldDecoration(hintText: '45 HP'),
                       ),
                     ],
                   ),
                 ),
-                const SizedBox(height: 20),
-
-                // Submit Button
-                SizedBox(
-                  height: 52,
-                  child: ElevatedButton.icon(
-                    onPressed: _isSaving ? null : _saveEquipment,
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: const Color(0xFF1B5E20),
-                      foregroundColor: Colors.white,
-                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-                      elevation: 2,
-                    ),
-                    icon: _isSaving
-                        ? const SizedBox(
-                            width: 20,
-                            height: 20,
-                            child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2),
-                          )
-                        : const Icon(Icons.add_task),
-                    label: Text(
-                      _isSaving ? 'Listing Equipment...' : 'Publish Equipment to Rentals',
-                      style: const TextStyle(fontSize: 15, fontWeight: FontWeight.bold),
-                    ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Text('Fuel Type', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 12)),
+                      const SizedBox(height: 4),
+                      TextFormField(
+                        controller: _fuelController,
+                        style: const TextStyle(fontSize: 13),
+                        decoration: _denseFieldDecoration(hintText: 'Diesel'),
+                      ),
+                    ],
                   ),
                 ),
-                const SizedBox(height: 24),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Text('Rent / Day (₹)', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 12)),
+                      const SizedBox(height: 4),
+                      TextFormField(
+                        controller: _priceController,
+                        keyboardType: TextInputType.number,
+                        style: const TextStyle(fontSize: 13, fontWeight: FontWeight.bold),
+                        decoration: _denseFieldDecoration(hintText: '1500', prefixText: '₹ '),
+                        validator: (val) {
+                          if (val == null || double.tryParse(val.trim()) == null) {
+                            return 'Enter rate';
+                          }
+                          return null;
+                        },
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 10),
+
+            const Text('Features & Condition (Optional)', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 12)),
+            const SizedBox(height: 4),
+            TextFormField(
+              controller: _descriptionController,
+              maxLines: 2,
+              style: const TextStyle(fontSize: 12.5),
+              decoration: _denseFieldDecoration(
+                hintText: 'e.g. Good condition with driver option, low diesel usage.',
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildMediaLocationSubmitColumn() {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        // Compact Photo + Location Card
+        Card(
+          elevation: 1.5,
+          margin: EdgeInsets.zero,
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+          child: Padding(
+            padding: const EdgeInsets.all(14),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Row(
+                  children: [
+                    Icon(Icons.photo_camera_rounded, color: Color(0xFF0288D1), size: 18),
+                    SizedBox(width: 6),
+                    Text(
+                      'Photo & Location',
+                      style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14, color: Color(0xFF1B5E20)),
+                    ),
+                  ],
+                ),
+                const Divider(height: 14),
+
+                // Compact Photo Row
+                Row(
+                  children: [
+                    ClipRRect(
+                      borderRadius: BorderRadius.circular(10),
+                      child: Container(
+                        width: 96,
+                        height: 74,
+                        color: Colors.grey[200],
+                        child: _pickedImageBytes != null
+                            ? Image.memory(_pickedImageBytes!, fit: BoxFit.cover)
+                            : Image.network(
+                                EquipmentModel.getDefaultImage(_selectedType),
+                                fit: BoxFit.cover,
+                                errorBuilder: (_, __, ___) => const Icon(
+                                  Icons.agriculture,
+                                  size: 36,
+                                  color: Color(0xFF1B5E20),
+                                ),
+                              ),
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          ElevatedButton.icon(
+                            onPressed: () => _pickImage(ImageSource.gallery),
+                            icon: const Icon(kIsWeb ? Icons.folder_open : Icons.photo_library, size: 15),
+                            label: Text(
+                              kIsWeb ? 'Choose Photo' : 'Gallery',
+                              style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold),
+                            ),
+                            style: ElevatedButton.styleFrom(
+                              backgroundColor: const Color(0xFF1B5E20),
+                              foregroundColor: Colors.white,
+                              padding: const EdgeInsets.symmetric(vertical: 8),
+                              minimumSize: const Size(0, 34),
+                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                            ),
+                          ),
+                          const SizedBox(height: 6),
+                          Row(
+                            children: [
+                              if (!kIsWeb) ...[
+                                Expanded(
+                                  child: OutlinedButton.icon(
+                                    onPressed: () => _pickImage(ImageSource.camera),
+                                    icon: const Icon(Icons.camera_alt, size: 14),
+                                    label: const Text('Camera', style: TextStyle(fontSize: 11.5)),
+                                    style: OutlinedButton.styleFrom(
+                                      padding: const EdgeInsets.symmetric(vertical: 6),
+                                      minimumSize: const Size(0, 32),
+                                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                                    ),
+                                  ),
+                                ),
+                                const SizedBox(width: 6),
+                              ],
+                              Expanded(
+                                child: OutlinedButton(
+                                  onPressed: () {
+                                    setState(() {
+                                      _pickedImageBytes = null;
+                                      _pickedImageFile = null;
+                                      _useDefaultPhoto = true;
+                                    });
+                                  },
+                                  style: OutlinedButton.styleFrom(
+                                    padding: const EdgeInsets.symmetric(vertical: 6),
+                                    minimumSize: const Size(0, 32),
+                                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                                  ),
+                                  child: const Text('Use Default', style: TextStyle(fontSize: 11.5)),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 12),
+
+                // Compact Location Toggle Chips
+                Row(
+                  children: [
+                    Expanded(
+                      child: _buildLocationModeChip(
+                        selected: _useGpsLocation,
+                        icon: Icons.my_location,
+                        label: 'Auto GPS',
+                        onTap: () => setState(() => _useGpsLocation = true),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: _buildLocationModeChip(
+                        selected: !_useGpsLocation,
+                        icon: Icons.edit_location_alt_outlined,
+                        label: 'Manual Address',
+                        onTap: () => setState(() => _useGpsLocation = false),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 8),
+
+                if (_useGpsLocation)
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFE8F5E9),
+                      borderRadius: BorderRadius.circular(10),
+                      border: Border.all(color: const Color(0xFF2E7D32).withValues(alpha: 0.3)),
+                    ),
+                    child: Row(
+                      children: [
+                        const Icon(Icons.my_location, color: Color(0xFF2E7D32), size: 17),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Text(
+                            _gpsCoordinates ?? 'Fetching GPS coordinates...',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 12.5),
+                          ),
+                        ),
+                        if (_isFetchingLocation)
+                          const SizedBox(
+                            width: 14,
+                            height: 14,
+                            child: CircularProgressIndicator(strokeWidth: 2),
+                          )
+                        else
+                          InkWell(
+                            onTap: _fetchGpsLocation,
+                            child: const Padding(
+                              padding: EdgeInsets.all(2),
+                              child: Icon(Icons.refresh, size: 18, color: Color(0xFF1B5E20)),
+                            ),
+                          ),
+                      ],
+                    ),
+                  )
+                else
+                  TextFormField(
+                    controller: _manualAddressController,
+                    style: const TextStyle(fontSize: 12.5),
+                    decoration: _denseFieldDecoration(hintText: 'Enter Village, Taluk, District'),
+                  ),
               ],
             ),
           ),
+        ),
+        const SizedBox(height: 10),
+
+        // Compact Cash Payment Strip
+        Container(
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+          decoration: BoxDecoration(
+            color: const Color(0xFFFFF8E1),
+            borderRadius: BorderRadius.circular(10),
+            border: Border.all(color: const Color(0xFFF9A825).withValues(alpha: 0.45)),
+          ),
+          child: const Row(
+            children: [
+              Icon(Icons.payments_outlined, color: Color(0xFFF57F17), size: 17),
+              SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  'Payment: Pay cash before taking machinery',
+                  style: TextStyle(fontWeight: FontWeight.bold, fontSize: 11.5, color: Color(0xFFE65100)),
+                ),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 10),
+
+        // Submit Button
+        SizedBox(
+          height: 44,
+          child: ElevatedButton.icon(
+            onPressed: _isSaving ? null : _saveEquipment,
+            style: ElevatedButton.styleFrom(
+              backgroundColor: const Color(0xFF1B5E20),
+              foregroundColor: Colors.white,
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+              elevation: 1.5,
+            ),
+            icon: _isSaving
+                ? const SizedBox(
+                    width: 18,
+                    height: 18,
+                    child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2),
+                  )
+                : const Icon(Icons.add_task, size: 18),
+            label: Text(
+              _isSaving ? 'Listing Equipment...' : 'Publish Equipment to Rentals',
+              style: const TextStyle(fontSize: 14, fontWeight: FontWeight.bold),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildLocationModeChip({
+    required bool selected,
+    required IconData icon,
+    required String label,
+    required VoidCallback onTap,
+  }) {
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(10),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+        decoration: BoxDecoration(
+          color: selected ? const Color(0xFFE8F5E9) : Colors.white,
+          borderRadius: BorderRadius.circular(10),
+          border: Border.all(
+            color: selected ? const Color(0xFF2E7D32) : Colors.grey[300]!,
+            width: selected ? 1.4 : 1,
+          ),
+        ),
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Icon(icon, size: 15, color: selected ? const Color(0xFF1B5E20) : Colors.grey[700]),
+            const SizedBox(width: 6),
+            Text(
+              label,
+              style: TextStyle(
+                fontSize: 12,
+                fontWeight: FontWeight.w700,
+                color: selected ? const Color(0xFF1B5E20) : Colors.grey[800],
+              ),
+            ),
+          ],
         ),
       ),
     );
