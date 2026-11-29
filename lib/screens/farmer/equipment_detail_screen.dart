@@ -354,602 +354,521 @@ class _EquipmentDetailScreenState extends State<EquipmentDetailScreen> {
             0,      0,      0,      1, 0,
           ]);
 
-    // Estimated manual labour savings calculation to impress evaluators
     final manualCostEstimate = 4500.0 * _days;
     final estimatedSavings = (manualCostEstimate - _totalPrice).clamp(1200.0, 15000.0);
 
     return Scaffold(
       backgroundColor: const Color(0xFFF7F9F6),
       appBar: AppBar(
-        title: Text(eq.name),
+        title: Text(eq.name, style: const TextStyle(fontSize: 17, fontWeight: FontWeight.bold)),
+        toolbarHeight: 48,
         backgroundColor: const Color(0xFF1B5E20),
         foregroundColor: Colors.white,
         elevation: 0,
       ),
-      // Centered and constrained to maxWidth 720 on wide screens (fixes full-screen stretching!)
-      body: Center(
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 720),
-          child: SingleChildScrollView(
+      body: LayoutBuilder(
+        builder: (context, constraints) {
+          final isWide = constraints.maxWidth >= 780;
+          return Center(
+            child: ConstrainedBox(
+              constraints: BoxConstraints(maxWidth: isWide ? 1020 : 600),
+              child: SingleChildScrollView(
+                padding: EdgeInsets.symmetric(
+                  horizontal: isWide ? 20 : 12,
+                  vertical: isWide ? 16 : 10,
+                ),
+                child: isWide
+                    ? Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Expanded(
+                            flex: 5,
+                            child: _buildDetailsColumn(
+                              eq: eq,
+                              isAvailable: isAvailable,
+                              imageColorFilter: imageColorFilter,
+                              estimatedSavings: estimatedSavings,
+                              imageHeight: 165,
+                            ),
+                          ),
+                          const SizedBox(width: 16),
+                          Expanded(
+                            flex: 6,
+                            child: _buildBookingPanel(eq, isAvailable),
+                          ),
+                        ],
+                      )
+                    : Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          _buildDetailsColumn(
+                            eq: eq,
+                            isAvailable: isAvailable,
+                            imageColorFilter: imageColorFilter,
+                            estimatedSavings: estimatedSavings,
+                            imageHeight: 135,
+                          ),
+                          const SizedBox(height: 10),
+                          _buildBookingPanel(eq, isAvailable),
+                        ],
+                      ),
+              ),
+            ),
+          );
+        },
+      ),
+    );
+  }
+
+  Widget _buildDetailsColumn({
+    required EquipmentModel eq,
+    required bool isAvailable,
+    required ColorFilter? imageColorFilter,
+    required double estimatedSavings,
+    required double imageHeight,
+  }) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        // Compact Hero Photo
+        ClipRRect(
+          borderRadius: BorderRadius.circular(14),
+          child: Stack(
+            children: [
+              SizedBox(
+                height: imageHeight,
+                width: double.infinity,
+                child: ColorFiltered(
+                  colorFilter: imageColorFilter ??
+                      const ColorFilter.mode(Colors.transparent, BlendMode.multiply),
+                  child: Image.network(
+                    eq.imageUrl.isNotEmpty ? eq.imageUrl : EquipmentModel.getDefaultImage(eq.type),
+                    fit: BoxFit.cover,
+                    errorBuilder: (_, __, ___) => Container(
+                      color: Colors.grey[200],
+                      child: const Icon(Icons.agriculture, size: 52, color: Color(0xFF1B5E20)),
+                    ),
+                  ),
+                ),
+              ),
+              Positioned(
+                bottom: 8,
+                left: 10,
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                  decoration: BoxDecoration(
+                    color: Colors.black.withValues(alpha: 0.78),
+                    borderRadius: BorderRadius.circular(14),
+                  ),
+                  child: Text(
+                    eq.type,
+                    style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 11),
+                  ),
+                ),
+              ),
+              Positioned(
+                bottom: 8,
+                right: 10,
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                  decoration: BoxDecoration(
+                    color: isAvailable ? const Color(0xFF1B5E20) : Colors.grey[800],
+                    borderRadius: BorderRadius.circular(14),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Container(
+                        width: 6,
+                        height: 6,
+                        decoration: BoxDecoration(
+                          shape: BoxShape.circle,
+                          color: isAvailable ? const Color(0xFF76FF03) : Colors.grey[400],
+                        ),
+                      ),
+                      const SizedBox(width: 5),
+                      Text(
+                        isAvailable ? 'AVAILABLE' : 'UNAVAILABLE',
+                        style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800, fontSize: 10.5),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 10),
+
+        // Compact Summary + Specs Card
+        Card(
+          elevation: 1,
+          margin: EdgeInsets.zero,
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+          child: Padding(
+            padding: const EdgeInsets.all(14),
             child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                // Hero Photo with status banner
-                Stack(
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    SizedBox(
-                      height: 260,
-                      width: double.infinity,
-                      child: ColorFiltered(
-                        colorFilter: imageColorFilter ??
-                            const ColorFilter.mode(Colors.transparent, BlendMode.multiply),
-                        child: Image.network(
-                          eq.imageUrl.isNotEmpty ? eq.imageUrl : EquipmentModel.getDefaultImage(eq.type),
-                          fit: BoxFit.cover,
-                          errorBuilder: (_, __, ___) => Container(
-                            color: Colors.grey[300],
-                            child: const Icon(Icons.agriculture, size: 80, color: Color(0xFF1B5E20)),
-                          ),
+                    Expanded(
+                      child: Text(
+                        eq.name,
+                        style: const TextStyle(
+                          fontSize: 16.5,
+                          fontWeight: FontWeight.w900,
+                          color: Color(0xFF1B5E20),
                         ),
                       ),
                     ),
-                    Positioned(
-                      bottom: 14,
-                      left: 16,
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
-                        decoration: BoxDecoration(
-                          color: Colors.black.withOpacity(0.8),
-                          borderRadius: BorderRadius.circular(20),
-                        ),
-                        child: Text(
-                          eq.type,
-                          style: const TextStyle(
-                            color: Colors.white,
-                            fontWeight: FontWeight.bold,
-                            fontSize: 13,
-                          ),
-                        ),
-                      ),
-                    ),
-                    Positioned(
-                      bottom: 14,
-                      right: 16,
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
-                        decoration: BoxDecoration(
-                          gradient: isAvailable
-                              ? const LinearGradient(colors: [Color(0xFF2E7D32), Color(0xFF1B5E20)])
-                              : LinearGradient(colors: [Colors.grey[800]!, Colors.grey[900]!]),
-                          borderRadius: BorderRadius.circular(20),
-                        ),
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Container(
-                              width: 8,
-                              height: 8,
-                              decoration: BoxDecoration(
-                                shape: BoxShape.circle,
-                                color: isAvailable ? const Color(0xFF76FF03) : Colors.grey[400],
-                              ),
-                            ),
-                            const SizedBox(width: 6),
-                            Text(
-                              isAvailable ? 'AVAILABLE FOR RENT' : 'NOT AVAILABLE',
-                              style: const TextStyle(
-                                color: Colors.white,
-                                fontWeight: FontWeight.w800,
-                                fontSize: 12,
-                              ),
-                            ),
-                          ],
-                        ),
+                    const SizedBox(width: 8),
+                    Text(
+                      '₹${eq.pricePerDay.toStringAsFixed(0)}/day',
+                      style: const TextStyle(
+                        fontSize: 17,
+                        fontWeight: FontWeight.w900,
+                        color: Color(0xFF1B5E20),
                       ),
                     ),
                   ],
                 ),
+                const SizedBox(height: 8),
+                Row(
+                  children: [
+                    const Icon(Icons.location_on, color: Color(0xFF2E7D32), size: 15),
+                    const SizedBox(width: 6),
+                    Expanded(
+                      child: Text(
+                        eq.location,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w500),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 4),
+                Row(
+                  children: [
+                    const Icon(Icons.person, color: Color(0xFF2E7D32), size: 15),
+                    const SizedBox(width: 6),
+                    Expanded(
+                      child: Text(
+                        '${eq.ownerName} • +91 ${eq.ownerPhone}',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(fontSize: 12, color: Colors.grey[800]),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 8),
+                Wrap(
+                  spacing: 6,
+                  runSpacing: 4,
+                  children: [
+                    _buildSpecBadge(eq.powerHp, const Color(0xFFE8F5E9), const Color(0xFF1B5E20)),
+                    _buildSpecBadge(eq.fuelType, const Color(0xFFFFF3E0), const Color(0xFFE65100)),
+                    _buildSpecBadge(
+                      'Save ~₹${estimatedSavings.toStringAsFixed(0)} vs manual',
+                      const Color(0xFFE8F5E9),
+                      const Color(0xFF2E7D32),
+                    ),
+                  ],
+                ),
+                if (eq.description.trim().isNotEmpty) ...[
+                  const SizedBox(height: 8),
+                  Text(
+                    eq.description,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(fontSize: 11.5, color: Colors.grey[700], height: 1.35),
+                  ),
+                ],
+              ],
+            ),
+          ),
+        ),
+      ],
+    );
+  }
 
-                // Content Body
-                Padding(
-                  padding: const EdgeInsets.all(16),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
+  Widget _buildSpecBadge(String label, Color bg, Color fg) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+      decoration: BoxDecoration(
+        color: bg,
+        borderRadius: BorderRadius.circular(8),
+      ),
+      child: Text(
+        label,
+        style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: fg),
+      ),
+    );
+  }
+
+  Widget _buildBookingPanel(EquipmentModel eq, bool isAvailable) {
+    if (!isAvailable) {
+      return Container(
+        padding: const EdgeInsets.all(14),
+        decoration: BoxDecoration(
+          color: Colors.grey[100],
+          borderRadius: BorderRadius.circular(14),
+          border: Border.all(color: Colors.grey[300]!),
+        ),
+        child: Row(
+          children: [
+            Icon(Icons.info_outline, color: Colors.grey[700], size: 22),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Text(
+                'Currently unavailable or rented out. Check back once the owner marks it active.',
+                style: TextStyle(color: Colors.grey[700], fontSize: 12),
+              ),
+            ),
+          ],
+        ),
+      );
+    }
+
+    return Card(
+      elevation: 1.5,
+      margin: EdgeInsets.zero,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(14),
+        side: const BorderSide(color: Color(0xFF1B5E20), width: 1.2),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.all(14),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            // Header + Duration Stepper on single compact row
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                const Text(
+                  'Book Equipment',
+                  style: TextStyle(fontSize: 15.5, fontWeight: FontWeight.w900, color: Color(0xFF1B5E20)),
+                ),
+                Container(
+                  height: 34,
+                  decoration: BoxDecoration(
+                    color: Colors.grey[100],
+                    borderRadius: BorderRadius.circular(10),
+                    border: Border.all(color: Colors.grey[300]!),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
                     children: [
-                      // Title and Rate Card
-                      Card(
-                        elevation: 1.5,
-                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-                        child: Padding(
-                          padding: const EdgeInsets.all(18),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Row(
-                                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Expanded(
-                                    child: Text(
-                                      eq.name,
-                                      style: const TextStyle(
-                                        fontSize: 20,
-                                        fontWeight: FontWeight.w900,
-                                        color: Color(0xFF1B5E20),
-                                      ),
-                                    ),
-                                  ),
-                                  Column(
-                                    crossAxisAlignment: CrossAxisAlignment.end,
-                                    children: [
-                                      Row(
-                                        children: [
-                                          const Text(
-                                            '₹',
-                                            style: TextStyle(
-                                              fontSize: 18,
-                                              fontWeight: FontWeight.bold,
-                                              color: Color(0xFF1B5E20),
-                                            ),
-                                          ),
-                                          Text(
-                                            eq.pricePerDay.toStringAsFixed(0),
-                                            style: const TextStyle(
-                                              fontSize: 26,
-                                              fontWeight: FontWeight.w900,
-                                              color: Color(0xFF1B5E20),
-                                            ),
-                                          ),
-                                        ],
-                                      ),
-                                      const Text('per day', style: TextStyle(color: Colors.grey, fontSize: 11)),
-                                    ],
-                                  ),
-                                ],
-                              ),
-                              const Divider(height: 20),
-
-                              // Location Info
-                              Row(
-                                children: [
-                                  const Icon(Icons.location_on, color: Color(0xFF2E7D32), size: 18),
-                                  const SizedBox(width: 8),
-                                  Expanded(
-                                    child: Text(
-                                      eq.location,
-                                      style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w500),
-                                    ),
-                                  ),
-                                ],
-                              ),
-                              const SizedBox(height: 8),
-
-                              // Owner Info
-                              Row(
-                                children: [
-                                  const Icon(Icons.person, color: Color(0xFF2E7D32), size: 18),
-                                  const SizedBox(width: 8),
-                                  Text(
-                                    'Owner: ${eq.ownerName} (+91 ${eq.ownerPhone})',
-                                    style: TextStyle(fontSize: 13, color: Colors.grey[800]),
-                                  ),
-                                ],
-                              ),
-                            ],
+                      IconButton(
+                        padding: EdgeInsets.zero,
+                        constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
+                        icon: const Icon(Icons.remove, size: 16),
+                        onPressed: _days > 1 ? () => setState(() => _days--) : null,
+                      ),
+                      Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 8),
+                        child: Text(
+                          '$_days ${_days == 1 ? "Day" : "Days"}',
+                          style: const TextStyle(
+                            fontSize: 13.5,
+                            fontWeight: FontWeight.bold,
+                            color: Color(0xFF1B5E20),
                           ),
                         ),
                       ),
-                      const SizedBox(height: 14),
-
-                      // PRESENTATION FEATURE: Labour vs Machine Cost Savings Calculator
-                      Container(
-                        padding: const EdgeInsets.all(16),
-                        decoration: BoxDecoration(
-                          gradient: const LinearGradient(
-                            colors: [Color(0xFFE8F5E9), Color(0xFFFFF9C4)],
-                            begin: Alignment.topLeft,
-                            end: Alignment.bottomRight,
-                          ),
-                          borderRadius: BorderRadius.circular(16),
-                          border: Border.all(color: const Color(0xFF2E7D32).withOpacity(0.3)),
-                        ),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            const Row(
-                              children: [
-                                Icon(Icons.savings_rounded, color: Color(0xFF1B5E20), size: 22),
-                                SizedBox(width: 8),
-                                Text(
-                                  'Farmer Cost & Time Savings Analysis',
-                                  style: TextStyle(fontWeight: FontWeight.w800, fontSize: 14, color: Color(0xFF1B5E20)),
-                                ),
-                              ],
-                            ),
-                            const SizedBox(height: 8),
-                            Text(
-                              '• Traditional manual labour for $_days ${_days == 1 ? "day" : "days"} work: ~₹${manualCostEstimate.toStringAsFixed(0)}',
-                              style: const TextStyle(fontSize: 12, color: Colors.black87),
-                            ),
-                            Text(
-                              '• AgriRental mechanized rate: ₹${_totalPrice.toStringAsFixed(0)}',
-                              style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: Color(0xFF1B5E20)),
-                            ),
-                            const SizedBox(height: 4),
-                            Container(
-                              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                              decoration: BoxDecoration(
-                                color: const Color(0xFF1B5E20),
-                                borderRadius: BorderRadius.circular(8),
-                              ),
-                              child: Text(
-                                '💰 You save ~₹${estimatedSavings.toStringAsFixed(0)} and complete work 8x faster!',
-                                style: const TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.bold),
-                              ),
-                            ),
-                          ],
-                        ),
+                      IconButton(
+                        padding: EdgeInsets.zero,
+                        constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
+                        icon: const Icon(Icons.add, size: 16),
+                        onPressed: () => setState(() => _days++),
                       ),
-                      const SizedBox(height: 14),
-
-                      // Machine Specifications Card
-                      Card(
-                        elevation: 1.5,
-                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-                        child: Padding(
-                          padding: const EdgeInsets.all(16),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              const Text(
-                                'Machinery Specifications',
-                                style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold, color: Color(0xFF1B5E20)),
-                              ),
-                              const SizedBox(height: 8),
-                              Text(
-                                eq.description,
-                                style: TextStyle(fontSize: 13, color: Colors.grey[800], height: 1.4),
-                              ),
-                              const SizedBox(height: 10),
-                              Row(
-                                children: [
-                                  Chip(
-                                    label: Text(eq.powerHp, style: const TextStyle(fontSize: 11, fontWeight: FontWeight.bold)),
-                                    backgroundColor: const Color(0xFFE8F5E9),
-                                  ),
-                                  const SizedBox(width: 6),
-                                  Chip(
-                                    label: Text(eq.fuelType, style: const TextStyle(fontSize: 11, fontWeight: FontWeight.bold)),
-                                    backgroundColor: Colors.orange[50],
-                                  ),
-                                ],
-                              ),
-                            ],
-                          ),
-                        ),
-                      ),
-                      const SizedBox(height: 14),
-
-                      // Booking Form Card
-                      if (isAvailable) ...[
-                        Card(
-                          elevation: 2,
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(18),
-                            side: const BorderSide(color: Color(0xFF1B5E20), width: 1.5),
-                          ),
-                          child: Padding(
-                            padding: const EdgeInsets.all(18),
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                const Text(
-                                  'Rent this Equipment',
-                                  style: TextStyle(
-                                    fontSize: 17,
-                                    fontWeight: FontWeight.bold,
-                                    color: Color(0xFF1B5E20),
-                                  ),
-                                ),
-                                const SizedBox(height: 14),
-
-                                // Days Selector
-                                Row(
-                                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                                  children: [
-                                    const Text(
-                                      'Rental Duration:',
-                                      style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
-                                    ),
-                                    Container(
-                                      decoration: BoxDecoration(
-                                        color: Colors.grey[100],
-                                        borderRadius: BorderRadius.circular(12),
-                                        border: Border.all(color: Colors.grey[300]!),
-                                      ),
-                                      child: Row(
-                                        children: [
-                                          IconButton(
-                                            icon: const Icon(Icons.remove, size: 18),
-                                            onPressed: _days > 1 ? () => setState(() => _days--) : null,
-                                          ),
-                                          Padding(
-                                            padding: const EdgeInsets.symmetric(horizontal: 14),
-                                            child: Text(
-                                              '$_days ${_days == 1 ? "Day" : "Days"}',
-                                              style: const TextStyle(
-                                                fontSize: 16,
-                                                fontWeight: FontWeight.bold,
-                                                color: Color(0xFF1B5E20),
-                                              ),
-                                            ),
-                                          ),
-                                          IconButton(
-                                            icon: const Icon(Icons.add, size: 18),
-                                            onPressed: () => setState(() => _days++),
-                                          ),
-                                        ],
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                                const SizedBox(height: 16),
-
-                                // DRIVER / OPERATOR REQUIRED SELECTION
-                                Container(
-                                  padding: const EdgeInsets.all(14),
-                                  decoration: BoxDecoration(
-                                    color: const Color(0xFFF9FBF8),
-                                    borderRadius: BorderRadius.circular(14),
-                                    border: Border.all(color: const Color(0xFF2E7D32).withOpacity(0.3)),
-                                  ),
-                                  child: Column(
-                                    crossAxisAlignment: CrossAxisAlignment.start,
-                                    children: [
-                                      const Row(
-                                        children: [
-                                          Icon(Icons.person_pin, color: Color(0xFF1B5E20), size: 20),
-                                          SizedBox(width: 8),
-                                          Text(
-                                            'Do you need a Driver / Operator?',
-                                            style: TextStyle(fontSize: 14, fontWeight: FontWeight.bold, color: Color(0xFF1B5E20)),
-                                          ),
-                                        ],
-                                      ),
-                                      const SizedBox(height: 10),
-
-                                      // Option 1: Self-operated
-                                      InkWell(
-                                        onTap: () => setState(() => _needDriver = false),
-                                        borderRadius: BorderRadius.circular(10),
-                                        child: Container(
-                                          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-                                          decoration: BoxDecoration(
-                                            color: !_needDriver ? const Color(0xFFE8F5E9) : Colors.white,
-                                            borderRadius: BorderRadius.circular(10),
-                                            border: Border.all(
-                                              color: !_needDriver ? const Color(0xFF2E7D32) : Colors.grey[300]!,
-                                              width: !_needDriver ? 1.5 : 1,
-                                            ),
-                                          ),
-                                          child: Row(
-                                            children: [
-                                              Icon(
-                                                !_needDriver ? Icons.radio_button_checked : Icons.radio_button_off,
-                                                color: !_needDriver ? const Color(0xFF1B5E20) : Colors.grey,
-                                                size: 18,
-                                              ),
-                                              const SizedBox(width: 10),
-                                              const Expanded(
-                                                child: Column(
-                                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                                  children: [
-                                                    Text('No, Self-Operated', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
-                                                    Text('I will operate the equipment myself or have my own driver (₹0 extra)', style: TextStyle(fontSize: 11, color: Colors.grey)),
-                                                  ],
-                                                ),
-                                              ),
-                                            ],
-                                          ),
-                                        ),
-                                      ),
-                                      const SizedBox(height: 8),
-
-                                      // Option 2: Need Driver
-                                      InkWell(
-                                        onTap: () => setState(() => _needDriver = true),
-                                        borderRadius: BorderRadius.circular(10),
-                                        child: Container(
-                                          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-                                          decoration: BoxDecoration(
-                                            color: _needDriver ? const Color(0xFFE8F5E9) : Colors.white,
-                                            borderRadius: BorderRadius.circular(10),
-                                            border: Border.all(
-                                              color: _needDriver ? const Color(0xFF2E7D32) : Colors.grey[300]!,
-                                              width: _needDriver ? 1.5 : 1,
-                                            ),
-                                          ),
-                                          child: Row(
-                                            children: [
-                                              Icon(
-                                                _needDriver ? Icons.radio_button_checked : Icons.radio_button_off,
-                                                color: _needDriver ? const Color(0xFF1B5E20) : Colors.grey,
-                                                size: 18,
-                                              ),
-                                              const SizedBox(width: 10),
-                                              Expanded(
-                                                child: Column(
-                                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                                  children: [
-                                                    const Text('Yes, Need Driver / Operator', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
-                                                    Text('Owner will provide an experienced operator (+₹400/day = ₹${(400 * _days).toStringAsFixed(0)})', style: const TextStyle(fontSize: 11, color: Colors.grey)),
-                                                  ],
-                                                ),
-                                              ),
-                                            ],
-                                          ),
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                                const SizedBox(height: 16),
-
-                                // SMS Alert Phone
-                                const Text('SMS Booking Mobile Number', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
-                                const SizedBox(height: 6),
-                                TextField(
-                                  controller: _smsPhoneController,
-                                  keyboardType: TextInputType.phone,
-                                  maxLength: 10,
-                                  decoration: InputDecoration(
-                                    counterText: '',
-                                    prefixIcon: const Icon(Icons.phone, color: Color(0xFF2E7D32)),
-                                    prefixText: '+91 ',
-                                    prefixStyle: const TextStyle(fontWeight: FontWeight.bold),
-                                    hintText: '10-digit mobile number',
-                                    filled: true,
-                                    fillColor: Colors.grey[50],
-                                    border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
-                                  ),
-                                ),
-                                const Divider(height: 24),
-
-                                // Payment Method Banner: "Pay cash before taking machinery"
-                                Container(
-                                  padding: const EdgeInsets.all(12),
-                                  decoration: BoxDecoration(
-                                    color: const Color(0xFFFFF8E1),
-                                    borderRadius: BorderRadius.circular(12),
-                                    border: Border.all(color: const Color(0xFFF9A825).withOpacity(0.5)),
-                                  ),
-                                  child: const Row(
-                                    children: [
-                                      Icon(Icons.payments_outlined, color: Color(0xFFF57F17)),
-                                      SizedBox(width: 10),
-                                      Expanded(
-                                        child: Column(
-                                          crossAxisAlignment: CrossAxisAlignment.start,
-                                          children: [
-                                            Text(
-                                              'Payment: Pay cash before taking machinery',
-                                              style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13, color: Color(0xFFF57F17)),
-                                            ),
-                                            Text(
-                                              'Zero advance. Pay cash directly to the owner before taking the machinery for field work.',
-                                              style: TextStyle(fontSize: 11, color: Colors.black87),
-                                            ),
-                                          ],
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                                const SizedBox(height: 16),
-
-                                // Total Price Calculation Breakdown
-                                Column(
-                                  children: [
-                                    Row(
-                                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                                      children: [
-                                        Text('Machine Rent (${_days}d @ ₹${eq.pricePerDay.toStringAsFixed(0)}):', style: const TextStyle(fontSize: 12, color: Colors.grey)),
-                                        Text('₹${_machineTotal.toStringAsFixed(0)}', style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold)),
-                                      ],
-                                    ),
-                                    if (_needDriver) ...[
-                                      const SizedBox(height: 4),
-                                      Row(
-                                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                                        children: [
-                                          Text('Driver Operator (${_days}d @ ₹400):', style: const TextStyle(fontSize: 12, color: Colors.grey)),
-                                          Text('₹${_driverTotal.toStringAsFixed(0)}', style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold)),
-                                        ],
-                                      ),
-                                    ],
-                                    const Divider(height: 16),
-                                    Row(
-                                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                                      children: [
-                                        const Text('Total (Pay Cash Before Taking Machinery):', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700)),
-                                        Text(
-                                          '₹${_totalPrice.toStringAsFixed(0)}',
-                                          style: const TextStyle(
-                                            fontSize: 24,
-                                            fontWeight: FontWeight.w900,
-                                            color: Color(0xFF1B5E20),
-                                          ),
-                                        ),
-                                      ],
-                                    ),
-                                  ],
-                                ),
-                                const SizedBox(height: 18),
-
-                                // Confirm Button
-                                SizedBox(
-                                  width: double.infinity,
-                                  height: 50,
-                                  child: ElevatedButton.icon(
-                                    onPressed: _isBooking ? null : _handleConfirmCashBooking,
-                                    style: ElevatedButton.styleFrom(
-                                      backgroundColor: const Color(0xFF1B5E20),
-                                      foregroundColor: Colors.white,
-                                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-                                      elevation: 2,
-                                    ),
-                                    icon: _isBooking
-                                        ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2))
-                                        : const Icon(Icons.handshake_outlined),
-                                    label: Text(
-                                      _isBooking ? 'Confirming Rental...' : 'Confirm Rental (Pay Cash Before Taking Machinery)',
-                                      style: const TextStyle(fontSize: 14, fontWeight: FontWeight.bold),
-                                    ),
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                        ),
-                      ] else ...[
-                        Container(
-                          padding: const EdgeInsets.all(18),
-                          decoration: BoxDecoration(
-                            color: Colors.grey[100],
-                            borderRadius: BorderRadius.circular(16),
-                            border: Border.all(color: Colors.grey[300]!),
-                          ),
-                          child: Row(
-                            children: [
-                              Icon(Icons.info_outline, color: Colors.grey[700], size: 28),
-                              const SizedBox(width: 14),
-                              Expanded(
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    const Text(
-                                      'Currently Unavailable in this Hub',
-                                      style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
-                                    ),
-                                    const SizedBox(height: 4),
-                                    Text(
-                                      'This equipment is currently offline or rented out. It will become available once the owner marks it active.',
-                                      style: TextStyle(color: Colors.grey[600], fontSize: 12),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ],
-                      const SizedBox(height: 24),
                     ],
                   ),
                 ),
               ],
             ),
+            const SizedBox(height: 10),
+
+            // Side-by-side compact Driver/Operator selector
+            const Text(
+              'Driver / Operator',
+              style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: Colors.black87),
+            ),
+            const SizedBox(height: 6),
+            Row(
+              children: [
+                Expanded(
+                  child: _buildDriverOptionChip(
+                    selected: !_needDriver,
+                    title: 'Self-Operated',
+                    subtitle: '₹0 extra',
+                    onTap: () => setState(() => _needDriver = false),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: _buildDriverOptionChip(
+                    selected: _needDriver,
+                    title: 'With Driver',
+                    subtitle: '+₹400/day',
+                    onTap: () => setState(() => _needDriver = true),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 10),
+
+            // Compact SMS Phone Input
+            const Text(
+              'SMS Booking Mobile Number',
+              style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: Colors.black87),
+            ),
+            const SizedBox(height: 4),
+            TextField(
+              controller: _smsPhoneController,
+              keyboardType: TextInputType.phone,
+              maxLength: 10,
+              style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600),
+              decoration: InputDecoration(
+                isDense: true,
+                contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                counterText: '',
+                prefixIcon: const Icon(Icons.phone, color: Color(0xFF2E7D32), size: 18),
+                prefixText: '+91 ',
+                prefixStyle: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13.5),
+                hintText: '10-digit mobile number',
+                filled: true,
+                fillColor: Colors.grey[50],
+                border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
+              ),
+            ),
+            const SizedBox(height: 10),
+
+            // Compact Payment Strip
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+              decoration: BoxDecoration(
+                color: const Color(0xFFFFF8E1),
+                borderRadius: BorderRadius.circular(10),
+                border: Border.all(color: const Color(0xFFF9A825).withValues(alpha: 0.45)),
+              ),
+              child: const Row(
+                children: [
+                  Icon(Icons.payments_outlined, color: Color(0xFFF57F17), size: 17),
+                  SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      'Pay cash before taking machinery • Zero advance',
+                      style: TextStyle(fontWeight: FontWeight.w700, fontSize: 11.5, color: Color(0xFFE65100)),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 10),
+
+            // Compact Price Breakdown & Total
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Text(
+                  _needDriver
+                      ? 'Rent ₹${_machineTotal.toStringAsFixed(0)} + Driver ₹${_driverTotal.toStringAsFixed(0)}'
+                      : 'Machine Rent (${_days}d @ ₹${eq.pricePerDay.toStringAsFixed(0)})',
+                  style: TextStyle(fontSize: 12, color: Colors.grey[700]),
+                ),
+                Text(
+                  'Total: ₹${_totalPrice.toStringAsFixed(0)}',
+                  style: const TextStyle(
+                    fontSize: 18,
+                    fontWeight: FontWeight.w900,
+                    color: Color(0xFF1B5E20),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 10),
+
+            // Confirm Button
+            SizedBox(
+              width: double.infinity,
+              height: 44,
+              child: ElevatedButton.icon(
+                onPressed: _isBooking ? null : _handleConfirmCashBooking,
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: const Color(0xFF1B5E20),
+                  foregroundColor: Colors.white,
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                  elevation: 1.5,
+                ),
+                icon: _isBooking
+                    ? const SizedBox(
+                        width: 18,
+                        height: 18,
+                        child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2),
+                      )
+                    : const Icon(Icons.handshake_outlined, size: 18),
+                label: Text(
+                  _isBooking ? 'Confirming Rental...' : 'Confirm Rental (Pay Cash)',
+                  style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.bold),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildDriverOptionChip({
+    required bool selected,
+    required String title,
+    required String subtitle,
+    required VoidCallback onTap,
+  }) {
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(10),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+        decoration: BoxDecoration(
+          color: selected ? const Color(0xFFE8F5E9) : Colors.white,
+          borderRadius: BorderRadius.circular(10),
+          border: Border.all(
+            color: selected ? const Color(0xFF2E7D32) : Colors.grey[300]!,
+            width: selected ? 1.5 : 1,
           ),
+        ),
+        child: Row(
+          children: [
+            Icon(
+              selected ? Icons.radio_button_checked : Icons.radio_button_off,
+              color: selected ? const Color(0xFF1B5E20) : Colors.grey,
+              size: 16,
+            ),
+            const SizedBox(width: 6),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    title,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 12),
+                  ),
+                  Text(
+                    subtitle,
+                    style: TextStyle(fontSize: 10.5, color: Colors.grey[700]),
+                  ),
+                ],
+              ),
+            ),
+          ],
         ),
       ),
     );
