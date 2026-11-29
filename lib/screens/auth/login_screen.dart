@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import '../../models/user_model.dart';
 import '../../services/auth_service.dart';
 import 'register_screen.dart';
 import 'forgot_password_screen.dart';
@@ -22,6 +21,7 @@ class _LoginScreenState extends State<LoginScreen> {
   bool _isLoading = false;
   bool _obscurePassword = true;
   String _selectedRole = 'Farmer'; // 'Farmer' or 'Owner'
+  String? _errorMessage;
 
   @override
   void dispose() {
@@ -33,7 +33,10 @@ class _LoginScreenState extends State<LoginScreen> {
   Future<void> _handleLogin() async {
     if (!_formKey.currentState!.validate()) return;
 
-    setState(() => _isLoading = true);
+    setState(() {
+      _isLoading = true;
+      _errorMessage = null;
+    });
 
     try {
       final user = await _authService.login(
@@ -51,7 +54,7 @@ class _LoginScreenState extends State<LoginScreen> {
         ),
       );
 
-      if (_selectedRole == 'Owner' || user.role.toLowerCase() == 'owner') {
+      if (_selectedRole == 'Owner' || user.role.toLowerCase().contains('owner')) {
         Navigator.pushReplacement(
           context,
           MaterialPageRoute(builder: (_) => const OwnerDashboard()),
@@ -63,33 +66,13 @@ class _LoginScreenState extends State<LoginScreen> {
         );
       }
     } catch (e) {
-      AuthService.currentUser = UserModel(
-        phone: _phoneController.text.trim().isNotEmpty ? _phoneController.text.trim() : '8610647099',
-        fullName: _selectedRole == 'Owner' ? 'Equipment Owner' : 'MADHUKANTH',
-        role: _selectedRole,
-        password: _passwordController.text,
-        createdAt: DateTime.now(),
-      );
-
       if (!mounted) return;
-
-      if (_selectedRole == 'Owner') {
-        Navigator.pushReplacement(
-          context,
-          MaterialPageRoute(builder: (_) => const OwnerDashboard()),
-        );
-      } else {
-        Navigator.pushReplacement(
-          context,
-          MaterialPageRoute(builder: (_) => const FarmerDashboard()),
-        );
-      }
-
-      if (!mounted) return;
+      final message = e.toString().replaceFirst('Exception: ', '');
+      setState(() => _errorMessage = message);
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text('Signed in as $_selectedRole'),
-          backgroundColor: const Color(0xFF2E7D32),
+          content: Text(message),
+          backgroundColor: Colors.red[700],
           behavior: SnackBarBehavior.floating,
         ),
       );
@@ -554,6 +537,36 @@ class _LoginScreenState extends State<LoginScreen> {
             ),
           ),
           const SizedBox(height: 12),
+
+          if (_errorMessage != null) ...[
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+              margin: const EdgeInsets.only(bottom: 12),
+              decoration: BoxDecoration(
+                color: Colors.red[50],
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(color: Colors.red[300]!),
+              ),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Icon(Icons.error_outline_rounded, color: Colors.red[700], size: 18),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      _errorMessage!,
+                      style: TextStyle(
+                        color: Colors.red[800],
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
 
           // Premium Gradient Login Button
           SizedBox(

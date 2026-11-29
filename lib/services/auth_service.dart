@@ -52,7 +52,11 @@ class AuthService {
     }
 
     try {
-      final doc = await _firestore.collection('Users').doc(cleanedPhone).get();
+      final doc = await _firestore
+          .collection('Users')
+          .doc(cleanedPhone)
+          .get()
+          .timeout(const Duration(seconds: 12));
       if (!doc.exists || doc.data() == null) {
         throw 'No account found with this mobile number. Please register first.';
       }
@@ -74,7 +78,7 @@ class AuthService {
       throw e.message ?? 'Login failed. Please check your network connection.';
     } catch (e) {
       if (e is String) rethrow;
-      throw 'An error occurred during login. Please try again.';
+      throw 'Login failed. Please check your internet connection and try again.';
     }
   }
 
