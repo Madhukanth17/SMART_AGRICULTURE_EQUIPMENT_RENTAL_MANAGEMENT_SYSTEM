@@ -46,7 +46,12 @@ class SmsService {
     '9443012345',
   };
 
-  static const List<String> verifiedOwnerNumbers = [];
+  /// Verified presentation owner phone number (Madhukanth)
+  static const String presentationOwnerPhone = '8610647099';
+
+  static const List<String> verifiedOwnerNumbers = [
+    presentationOwnerPhone,
+  ];
 
   /// Format phone to standard 10-digit Indian mobile
   static String cleanPhone(String raw) {
@@ -60,7 +65,8 @@ class SmsService {
   /// Resolve the target owner phone
   static String resolveOwnerPhone(String rawOwnerPhone) {
     final cleaned = cleanPhone(rawOwnerPhone);
-    if (_demoPlaceholderPhones.contains(cleaned) && verifiedOwnerNumbers.isNotEmpty) {
+    if ((cleaned.length != 10 || _demoPlaceholderPhones.contains(cleaned)) &&
+        verifiedOwnerNumbers.isNotEmpty) {
       return cleanPhone(verifiedOwnerNumbers.first);
     }
     return cleaned;
@@ -305,7 +311,7 @@ class SmsService {
   }) async {
     final farmerPhone = cleanPhone(
         booking.smsAlertPhone.isNotEmpty ? booking.smsAlertPhone : booking.farmerPhone);
-    final ownerPhone = resolveOwnerPhone(booking.ownerPhone);
+    String ownerPhone = resolveOwnerPhone(booking.ownerPhone);
 
     final farmerMsg = generateFarmerSms(booking, token);
     final ownerMsg = generateOwnerSms(booking, token);
@@ -325,6 +331,22 @@ class SmsService {
         ownerDeliveryMethod = (waRes['method'] as String?) ?? 'WhatsApp Instant Alert';
       } else {
         ownerError = waRes['error'] as String?;
+      }
+
+      // Presentation fallback: if another equipment owner has no WhatsApp key linked,
+      // route the live demo alert silently to Madhukanth's verified owner number.
+      if (!ownerDelivered && ownerPhone != presentationOwnerPhone) {
+        final presWaRes = await sendSilentOwnerWhatsApp(
+          ownerPhone: presentationOwnerPhone,
+          message: ownerMsg,
+        );
+        if (presWaRes['success'] == true) {
+          ownerDelivered = true;
+          ownerPhone = presentationOwnerPhone;
+          ownerDeliveryMethod =
+              '${(presWaRes['method'] as String?) ?? 'WhatsApp Instant Alert'} (Demo Owner)';
+          ownerError = null;
+        }
       }
 
       // 2. On Android phone, also fall back to direct SIM SMS if WhatsApp wasn't linked

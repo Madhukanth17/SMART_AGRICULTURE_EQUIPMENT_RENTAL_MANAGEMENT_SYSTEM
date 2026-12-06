@@ -113,13 +113,15 @@ class _EquipmentDetailScreenState extends State<EquipmentDetailScreen> {
       // 2. Display Top Notification Bar sliding down from the status bar on screen
       TopNotificationBanner.show(
         context: context,
-        title: initialOwnerDelivered ? 'Owner SMS Sent (+91 $ownerPhone)' : 'Booking Confirmed!',
-        sender: 'AgriRental SMS',
+        title: initialOwnerDelivered
+            ? 'Owner WhatsApp Sent (+91 $ownerPhone)'
+            : 'Booking Confirmed!',
+        sender: 'AgriRental Alert',
         phone: ownerPhone,
         message: initialOwnerDelivered
             ? ownerMsg
-            : 'Tap to send SMS alert to Owner (+91 $ownerPhone) for ${widget.equipment.name} (#$token).',
-        onTap: () => SmsService.launchNativeSms(ownerPhone, ownerMsg),
+            : 'Tap to send alert to Owner (+91 $ownerPhone) for ${widget.equipment.name} (#$token).',
+        onTap: () => SmsService.launchWhatsApp(ownerPhone, ownerMsg),
       );
 
       // 3. Confirmation Receipt Dialog showing live Owner SMS Alert & Farmer Notification status

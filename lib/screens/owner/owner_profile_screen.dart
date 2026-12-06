@@ -29,6 +29,21 @@ class _OwnerProfileScreenState extends State<OwnerProfileScreen> {
   void initState() {
     super.initState();
     _waKeyController.text = AuthService.currentUser?.whatsappApiKey ?? '';
+    _loadSavedWhatsAppKey();
+  }
+
+  Future<void> _loadSavedWhatsAppKey() async {
+    final owner = AuthService.currentUser;
+    final phone = SmsService.cleanPhone(owner?.phone ?? SmsService.presentationOwnerPhone);
+    if (_waKeyController.text.trim().isNotEmpty || phone.length != 10) return;
+    final savedKey = await SmsService.getOwnerWhatsAppKey(phone);
+    if (!mounted || savedKey.isEmpty) return;
+    setState(() {
+      _waKeyController.text = savedKey;
+    });
+    if (owner != null) {
+      AuthService.currentUser = owner.copyWith(whatsappApiKey: savedKey);
+    }
   }
 
   @override
@@ -237,9 +252,9 @@ class _OwnerProfileScreenState extends State<OwnerProfileScreen> {
                     onTap: () async {
                       Navigator.pop(sheetCtx);
                       await _authService.updateProfile(
-                        fullName: AuthService.currentUser?.fullName ?? 'Murugan Agro Services',
+                        fullName: AuthService.currentUser?.fullName ?? 'MADHUKANTH',
                         profileImageUrl: '',
-                        location: AuthService.currentUser?.location ?? 'Katpadi Hub',
+                        location: AuthService.currentUser?.location ?? '',
                       );
                       if (!mounted) return;
                       setState(() {});
@@ -276,9 +291,9 @@ class _OwnerProfileScreenState extends State<OwnerProfileScreen> {
         final base64String = 'data:image/jpeg;base64,${base64Encode(bytes)}';
 
         await _authService.updateProfile(
-          fullName: AuthService.currentUser?.fullName ?? 'Murugan Agro Services',
+          fullName: AuthService.currentUser?.fullName ?? 'MADHUKANTH',
           profileImageUrl: base64String,
-          location: AuthService.currentUser?.location ?? 'Katpadi Hub',
+          location: AuthService.currentUser?.location ?? '',
         );
 
         if (!mounted) return;
@@ -332,7 +347,7 @@ class _OwnerProfileScreenState extends State<OwnerProfileScreen> {
     final user = AuthService.currentUser;
     final initialName = (user?.fullName != null && user!.fullName.trim().isNotEmpty)
         ? user.fullName
-        : 'Murugan Agro Services';
+        : 'MADHUKANTH';
     final initialLoc = (user?.location != null && user!.location.trim().isNotEmpty)
         ? user.location
         : '';
@@ -499,8 +514,8 @@ class _OwnerProfileScreenState extends State<OwnerProfileScreen> {
       builder: (context, lang, _) {
         final owner = AuthService.currentUser;
         final rawName = owner?.fullName?.trim() ?? '';
-        final ownerName = rawName.isNotEmpty ? rawName : 'Murugan Agro Services';
-        final ownerPhone = owner?.phone ?? '9876543210';
+        final ownerName = rawName.isNotEmpty ? rawName : 'MADHUKANTH';
+        final ownerPhone = owner?.phone ?? SmsService.presentationOwnerPhone;
         final photoUrl = owner?.profileImageUrl ?? '';
 
         return Scaffold(
