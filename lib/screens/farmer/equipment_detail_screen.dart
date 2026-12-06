@@ -89,194 +89,186 @@ class _EquipmentDetailScreenState extends State<EquipmentDetailScreen> {
       }
 
       final token = bookingId.length > 8 ? bookingId.substring(0, 8).toUpperCase() : bookingId.toUpperCase();
-      final farmerPhone = SmsService.cleanPhone(booking.smsAlertPhone.isNotEmpty ? booking.smsAlertPhone : booking.farmerPhone);
-      final farmerMsg = SmsService.generateFarmerSms(booking, token);
 
-      // 1. Automatically trigger instant SMS/WhatsApp notification directly to farmer's mobile
-      SmsService.triggerInstantBookingNotification(booking: booking, token: token);
-      SmsService.sendBookingSms(booking: booking, token: token);
+      // 1. Dispatch SMS to Equipment Owner FIRST, then Farmer, and capture real delivery status
+      final smsResult = await SmsService.sendBookingSms(booking: booking, token: token);
+      final ownerPhone = (smsResult['ownerPhone'] as String?) ?? SmsService.resolveOwnerPhone(booking.ownerPhone);
+      final ownerMsg = (smsResult['ownerMsg'] as String?) ?? SmsService.generateOwnerSms(booking, token);
+      final ownerDelivered = smsResult['ownerDelivered'] == true;
+      final ownerDeliveryMethod = (smsResult['ownerDeliveryMethod'] as String?) ?? 'Not Sent';
+      final ownerError = smsResult['ownerError'] as String?;
+
+      final farmerPhone = (smsResult['farmerPhone'] as String?) ?? SmsService.cleanPhone(booking.smsAlertPhone);
+      final farmerMsg = (smsResult['farmerMsg'] as String?) ?? SmsService.generateFarmerSms(booking, token);
+      final farmerDelivered = smsResult['farmerDelivered'] == true;
+
+      if (!ownerDelivered) {
+        SmsService.triggerInstantBookingNotification(booking: booking, token: token);
+      }
 
       if (!mounted) return;
 
       // 2. Display Top Notification Bar sliding down from the status bar on screen
       TopNotificationBanner.show(
         context: context,
-        title: 'Your booking is confirmed!',
+        title: ownerDelivered ? 'Owner SMS Sent (+91 $ownerPhone)' : 'Booking Confirmed!',
         sender: 'AgriRental SMS',
-        phone: farmerPhone,
-        message: 'Thanks for booking ${widget.equipment.name}! Token: #$token. Total: ₹${_totalPrice.toStringAsFixed(0)}. Pay cash before taking machinery.',
-        onTap: () => SmsService.launchNativeSms(farmerPhone, farmerMsg),
+        phone: ownerPhone,
+        message: ownerDelivered
+            ? ownerMsg
+            : 'Tap to send SMS alert to Owner (+91 $ownerPhone) for ${widget.equipment.name} (#$token).',
+        onTap: () => SmsService.launchNativeSms(ownerPhone, ownerMsg),
       );
 
-      // 3. Confirmation Receipt Dialog with prominent Mobile SMS Notification confirmation
+      // 3. Confirmation Receipt Dialog showing Owner SMS Alert & Farmer Notification status
       await showDialog(
         context: context,
         barrierDismissible: false,
         builder: (ctx) => AlertDialog(
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
-          contentPadding: const EdgeInsets.all(20),
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+          contentPadding: const EdgeInsets.all(16),
           content: SingleChildScrollView(
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                Container(
-                  width: 64,
-                  height: 64,
-                  decoration: BoxDecoration(
-                    color: const Color(0xFFE8F5E9),
-                    shape: BoxShape.circle,
-                    border: Border.all(color: const Color(0xFF2E7D32).withValues(alpha: 0.3), width: 2),
-                  ),
-                  child: const Icon(
-                    Icons.check_circle_rounded,
-                    color: Color(0xFF2E7D32),
-                    size: 40,
-                  ),
-                ),
-                const SizedBox(height: 12),
+                const Icon(Icons.check_circle_rounded, color: Color(0xFF2E7D32), size: 42),
+                const SizedBox(height: 8),
                 const Text(
                   'Booking Confirmed!',
-                  style: TextStyle(
-                    fontSize: 20,
-                    fontWeight: FontWeight.w900,
-                    color: Color(0xFF1B5E20),
-                  ),
+                  style: TextStyle(fontSize: 18, fontWeight: FontWeight.w900, color: Color(0xFF1B5E20)),
                 ),
-                const SizedBox(height: 6),
+                const SizedBox(height: 4),
                 Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
                   decoration: BoxDecoration(
                     color: const Color(0xFFFFF8E1),
-                    borderRadius: BorderRadius.circular(20),
+                    borderRadius: BorderRadius.circular(16),
                     border: Border.all(color: const Color(0xFFF9A825)),
                   ),
                   child: const Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      Icon(Icons.payments_outlined, size: 14, color: Color(0xFFF57F17)),
-                      SizedBox(width: 6),
+                      Icon(Icons.payments_outlined, size: 13, color: Color(0xFFF57F17)),
+                      SizedBox(width: 5),
                       Text(
                         'Pay cash before taking machinery',
-                        style: TextStyle(
-                          fontSize: 11,
-                          fontWeight: FontWeight.w800,
-                          color: Color(0xFFF57F17),
-                        ),
+                        style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w800, color: Color(0xFFF57F17)),
                       ),
                     ],
                   ),
                 ),
-                const Divider(height: 20),
+                const Divider(height: 16),
                 _buildReceiptRow('Booking Token', '#$token'),
                 _buildReceiptRow('Equipment', widget.equipment.name),
-                _buildReceiptRow('Owner Contact', '+91 ${widget.equipment.ownerPhone}'),
+                _buildReceiptRow('Owner Contact', '+91 $ownerPhone'),
                 _buildReceiptRow('Rental Duration', '$_days ${_days == 1 ? "Day" : "Days"}'),
                 _buildReceiptRow(
                   'Driver / Operator',
                   _needDriver ? 'Included (+₹${_driverTotal.toStringAsFixed(0)})' : 'Self-Operated (₹0)',
                 ),
                 _buildReceiptRow('Total Cash Due', '₹${_totalPrice.toStringAsFixed(0)}', isBold: true),
-                const Divider(height: 20),
+                const Divider(height: 16),
 
-                // Live Notification Card for Registered Mobile Number
+                // Owner SMS Alert Card (Real Delivery Status)
                 Container(
-                  padding: const EdgeInsets.all(12),
+                  padding: const EdgeInsets.all(10),
                   decoration: BoxDecoration(
-                    color: const Color(0xFFF1F8E9),
-                    borderRadius: BorderRadius.circular(14),
-                    border: Border.all(color: const Color(0xFFA5D6A7)),
+                    color: ownerDelivered ? const Color(0xFFF1F8E9) : const Color(0xFFFFF3E0),
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(
+                      color: ownerDelivered ? const Color(0xFFA5D6A7) : const Color(0xFFFFB74D),
+                    ),
                   ),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Row(
                         children: [
-                          Container(
-                            padding: const EdgeInsets.all(6),
-                            decoration: const BoxDecoration(
-                              color: Color(0xFF1B5E20),
-                              shape: BoxShape.circle,
-                            ),
-                            child: const Icon(Icons.message_rounded, color: Colors.white, size: 14),
+                          Icon(
+                            ownerDelivered ? Icons.sms_rounded : Icons.warning_amber_rounded,
+                            color: ownerDelivered ? const Color(0xFF1B5E20) : const Color(0xFFE65100),
+                            size: 16,
                           ),
-                          const SizedBox(width: 8),
+                          const SizedBox(width: 6),
                           Expanded(
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
-                                const Text(
-                                  'Normal SMS & WhatsApp Notification',
-                                  style: TextStyle(
-                                    fontWeight: FontWeight.bold,
+                                Text(
+                                  'Owner SMS Alert: +91 $ownerPhone',
+                                  style: const TextStyle(
+                                    fontWeight: FontWeight.w900,
                                     fontSize: 11.5,
-                                    color: Color(0xFF1B5E20),
+                                    color: Colors.black87,
                                   ),
                                 ),
                                 Text(
-                                  'To Registered Mobile: +91 $farmerPhone',
-                                  style: const TextStyle(
-                                    fontWeight: FontWeight.w900,
-                                    fontSize: 12,
-                                    color: Color(0xFF2E7D32),
+                                  ownerDelivered
+                                      ? 'Sent via $ownerDeliveryMethod'
+                                      : (ownerError ?? 'Gateway not active — use SMS/WhatsApp button below'),
+                                  style: TextStyle(
+                                    fontSize: 10,
+                                    color: ownerDelivered ? const Color(0xFF2E7D32) : const Color(0xFFBF360C),
+                                    fontWeight: FontWeight.w600,
                                   ),
                                 ),
                               ],
                             ),
                           ),
                           Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                            padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
                             decoration: BoxDecoration(
-                              color: const Color(0xFF2E7D32),
-                              borderRadius: BorderRadius.circular(10),
+                              color: ownerDelivered ? const Color(0xFF2E7D32) : const Color(0xFFE65100),
+                              borderRadius: BorderRadius.circular(8),
                             ),
-                            child: const Text(
-                              'DELIVERED',
-                              style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 10),
+                            child: Text(
+                              ownerDelivered ? 'SENT' : 'PENDING',
+                              style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 9.5),
                             ),
                           ),
                         ],
                       ),
-                      const SizedBox(height: 8),
+                      const SizedBox(height: 6),
                       Container(
-                        padding: const EdgeInsets.all(8),
+                        padding: const EdgeInsets.all(7),
                         decoration: BoxDecoration(
                           color: Colors.white,
                           borderRadius: BorderRadius.circular(8),
                           border: Border.all(color: Colors.grey[300]!),
                         ),
                         child: Text(
-                          farmerMsg,
-                          style: TextStyle(fontSize: 11, color: Colors.grey[850], height: 1.3),
+                          ownerMsg,
+                          style: TextStyle(fontSize: 10.5, color: Colors.grey[850], height: 1.3),
                         ),
                       ),
-                      const SizedBox(height: 10),
+                      const SizedBox(height: 8),
                       Row(
                         children: [
                           Expanded(
                             child: ElevatedButton.icon(
-                              onPressed: () => SmsService.launchNativeSms(farmerPhone, farmerMsg),
+                              onPressed: () => SmsService.launchNativeSms(ownerPhone, ownerMsg),
                               style: ElevatedButton.styleFrom(
                                 backgroundColor: const Color(0xFF1B5E20),
                                 foregroundColor: Colors.white,
-                                padding: const EdgeInsets.symmetric(vertical: 8),
-                                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                                padding: const EdgeInsets.symmetric(vertical: 7),
+                                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(9)),
                               ),
-                              icon: const Icon(Icons.sms_rounded, size: 14),
-                              label: const Text('Open Normal SMS', style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold)),
+                              icon: const Icon(Icons.sms_rounded, size: 13),
+                              label: const Text('SMS Owner', style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.bold)),
                             ),
                           ),
                           const SizedBox(width: 8),
                           Expanded(
                             child: ElevatedButton.icon(
-                              onPressed: () => SmsService.launchWhatsApp(farmerPhone, farmerMsg),
+                              onPressed: () => SmsService.launchWhatsApp(ownerPhone, ownerMsg),
                               style: ElevatedButton.styleFrom(
                                 backgroundColor: const Color(0xFF25D366),
                                 foregroundColor: Colors.white,
-                                padding: const EdgeInsets.symmetric(vertical: 8),
-                                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                                padding: const EdgeInsets.symmetric(vertical: 7),
+                                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(9)),
                               ),
-                              icon: const Icon(Icons.chat_bubble_rounded, size: 14),
-                              label: const Text('WhatsApp Alert', style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold)),
+                              icon: const Icon(Icons.chat_bubble_rounded, size: 13),
+                              label: const Text('WhatsApp Owner', style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.bold)),
                             ),
                           ),
                         ],
@@ -284,7 +276,38 @@ class _EquipmentDetailScreenState extends State<EquipmentDetailScreen> {
                     ],
                   ),
                 ),
-                const SizedBox(height: 18),
+                const SizedBox(height: 10),
+
+                // Farmer Receipt Status Row
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                  decoration: BoxDecoration(
+                    color: Colors.grey[50],
+                    borderRadius: BorderRadius.circular(10),
+                    border: Border.all(color: Colors.grey[300]!),
+                  ),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          'Farmer (+91 $farmerPhone): ${farmerDelivered ? "SMS Sent" : "Tap to share receipt"}',
+                          style: TextStyle(fontSize: 10.5, color: Colors.grey[800], fontWeight: FontWeight.w600),
+                        ),
+                      ),
+                      TextButton(
+                        onPressed: () => SmsService.launchNativeSms(farmerPhone, farmerMsg),
+                        style: TextButton.styleFrom(padding: const EdgeInsets.symmetric(horizontal: 6), minimumSize: Size.zero),
+                        child: const Text('SMS', style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.bold)),
+                      ),
+                      TextButton(
+                        onPressed: () => SmsService.launchWhatsApp(farmerPhone, farmerMsg),
+                        style: TextButton.styleFrom(padding: const EdgeInsets.symmetric(horizontal: 6), minimumSize: Size.zero),
+                        child: const Text('WhatsApp', style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.bold, color: Color(0xFF1B5E20))),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 14),
 
                 SizedBox(
                   width: double.infinity,
