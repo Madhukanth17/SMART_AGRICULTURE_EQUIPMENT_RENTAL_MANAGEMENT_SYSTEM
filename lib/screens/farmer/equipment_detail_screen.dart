@@ -533,7 +533,7 @@ class _EquipmentDetailScreenState extends State<EquipmentDetailScreen> {
                       ),
                       const SizedBox(width: 5),
                       Text(
-                        isAvailable ? 'AVAILABLE' : 'UNAVAILABLE',
+                        isAvailable ? 'AVAILABLE' : 'NOT AVAILABLE',
                         style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800, fontSize: 10.5),
                       ),
                     ],

@@ -61,15 +61,15 @@ class EquipmentCard extends StatelessWidget {
 
     return Container(
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: isAvailable ? Colors.white : Colors.grey[200],
         borderRadius: BorderRadius.circular(20),
         border: Border.all(
-          color: isAvailable ? categoryColor.withOpacity(0.4) : Colors.grey[200]!,
-          width: isAvailable ? 1.5 : 1,
+          color: isAvailable ? categoryColor.withValues(alpha: 0.4) : Colors.grey[400]!,
+          width: isAvailable ? 1.5 : 1.2,
         ),
         boxShadow: [
           BoxShadow(
-            color: isAvailable ? categoryColor.withOpacity(0.08) : Colors.black.withOpacity(0.04),
+            color: isAvailable ? categoryColor.withValues(alpha: 0.08) : Colors.black.withValues(alpha: 0.05),
             blurRadius: 12,
             offset: const Offset(0, 4),
           ),
@@ -119,7 +119,7 @@ class EquipmentCard extends StatelessWidget {
 
                     if (!isAvailable)
                       Positioned.fill(
-                        child: Container(color: Colors.black.withOpacity(0.28)),
+                        child: Container(color: Colors.grey[900]!.withValues(alpha: 0.38)),
                       ),
 
                     // Category Pill (Top-Left) with distinct theme color
@@ -129,7 +129,7 @@ class EquipmentCard extends StatelessWidget {
                       child: Container(
                         padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3.5),
                         decoration: BoxDecoration(
-                          color: isAvailable ? categoryColor : Colors.black87,
+                          color: isAvailable ? categoryColor : Colors.grey[800],
                           borderRadius: BorderRadius.circular(12),
                           boxShadow: const [BoxShadow(color: Colors.black26, blurRadius: 4)],
                         ),
@@ -151,11 +151,13 @@ class EquipmentCard extends StatelessWidget {
                       child: Container(
                         padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
                         decoration: BoxDecoration(
-                          color: isAvailable ? const Color(0xFF1B5E20) : Colors.black87,
+                          color: isAvailable ? const Color(0xFF1B5E20) : const Color(0xFFC62828),
                           borderRadius: BorderRadius.circular(12),
                           boxShadow: [
                             BoxShadow(
-                              color: isAvailable ? const Color(0xFF1B5E20).withOpacity(0.3) : Colors.black26,
+                              color: isAvailable
+                                  ? const Color(0xFF1B5E20).withValues(alpha: 0.3)
+                                  : Colors.black26,
                               blurRadius: 4,
                             ),
                           ],
@@ -168,12 +170,14 @@ class EquipmentCard extends StatelessWidget {
                               height: 6,
                               decoration: BoxDecoration(
                                 shape: BoxShape.circle,
-                                color: isAvailable ? const Color(0xFF76FF03) : Colors.grey[400],
+                                color: isAvailable ? const Color(0xFF76FF03) : Colors.white,
                               ),
                             ),
                             const SizedBox(width: 4),
                             Text(
-                              isAvailable ? 'AVAILABLE' : 'OFFLINE',
+                              isAvailable
+                                  ? 'AVAILABLE'
+                                  : (isOwnerView ? 'OFFLINE' : 'NOT AVAILABLE'),
                               style: const TextStyle(
                                 color: Colors.white,
                                 fontSize: 9,
@@ -283,32 +287,46 @@ class EquipmentCard extends StatelessWidget {
                           ),
                           const SizedBox(height: 4),
 
-                          // Specs chips (Power & Fuel) with colors
+                          // Specs chips (Power & Fuel)
                           Row(
                             children: [
                               Container(
                                 padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1.5),
                                 decoration: BoxDecoration(
-                                  color: const Color(0xFFE8F5E9),
+                                  color: isAvailable ? const Color(0xFFE8F5E9) : Colors.grey[300],
                                   borderRadius: BorderRadius.circular(6),
-                                  border: Border.all(color: const Color(0xFF2E7D32).withOpacity(0.2)),
+                                  border: Border.all(
+                                    color: isAvailable
+                                        ? const Color(0xFF2E7D32).withValues(alpha: 0.2)
+                                        : Colors.grey[400]!,
+                                  ),
                                 ),
                                 child: Text(
                                   equipment.powerHp,
-                                  style: const TextStyle(fontSize: 9, fontWeight: FontWeight.bold, color: Color(0xFF1B5E20)),
+                                  style: TextStyle(
+                                    fontSize: 9,
+                                    fontWeight: FontWeight.bold,
+                                    color: isAvailable ? const Color(0xFF1B5E20) : Colors.grey[700],
+                                  ),
                                 ),
                               ),
                               const SizedBox(width: 4),
                               Container(
                                 padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1.5),
                                 decoration: BoxDecoration(
-                                  color: Colors.orange[50],
+                                  color: isAvailable ? Colors.orange[50] : Colors.grey[300],
                                   borderRadius: BorderRadius.circular(6),
-                                  border: Border.all(color: Colors.orange[200]!),
+                                  border: Border.all(
+                                    color: isAvailable ? Colors.orange[200]! : Colors.grey[400]!,
+                                  ),
                                 ),
                                 child: Text(
                                   equipment.fuelType,
-                                  style: TextStyle(fontSize: 9, fontWeight: FontWeight.w600, color: Colors.orange[900]),
+                                  style: TextStyle(
+                                    fontSize: 9,
+                                    fontWeight: FontWeight.w600,
+                                    color: isAvailable ? Colors.orange[900] : Colors.grey[700],
+                                  ),
                                 ),
                               ),
                             ],
@@ -325,8 +343,12 @@ class EquipmentCard extends StatelessWidget {
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
                                 Text(
-                                  'Pay before taking',
-                                  style: TextStyle(fontSize: 8.5, color: const Color(0xFFF57F17), fontWeight: FontWeight.bold),
+                                  isAvailable ? 'Pay before taking' : 'Currently booked',
+                                  style: TextStyle(
+                                    fontSize: 8.5,
+                                    color: isAvailable ? const Color(0xFFF57F17) : Colors.grey[600],
+                                    fontWeight: FontWeight.bold,
+                                  ),
                                 ),
                                 Text(
                                   '₹${equipment.pricePerDay.toStringAsFixed(0)}/d',
@@ -343,15 +365,15 @@ class EquipmentCard extends StatelessWidget {
                               child: ElevatedButton(
                                 onPressed: isAvailable ? (onBookNow ?? onTap) : onTap,
                                 style: ElevatedButton.styleFrom(
-                                  backgroundColor: isAvailable ? const Color(0xFF1B5E20) : Colors.grey[800],
+                                  backgroundColor: isAvailable ? const Color(0xFF1B5E20) : Colors.grey[600],
                                   foregroundColor: Colors.white,
-                                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 0),
+                                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 0),
                                   elevation: 0,
                                   shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
                                 ),
                                 child: Text(
-                                  isAvailable ? 'Book' : 'View',
-                                  style: const TextStyle(fontSize: 11, fontWeight: FontWeight.bold),
+                                  isAvailable ? 'Book' : 'Not Available',
+                                  style: const TextStyle(fontSize: 10.5, fontWeight: FontWeight.bold),
                                 ),
                               ),
                             ),

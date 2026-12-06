@@ -962,9 +962,26 @@ class _FarmerDashboardState extends State<FarmerDashboard> {
   }
 
   Widget _buildFeaturedMachineCard(EquipmentModel eq) {
+    final isAvailable = eq.isAvailable;
+    final ColorFilter? imageColorFilter = isAvailable
+        ? null
+        : const ColorFilter.matrix(<double>[
+            0.2126, 0.7152, 0.0722, 0, 0,
+            0.2126, 0.7152, 0.0722, 0, 0,
+            0.2126, 0.7152, 0.0722, 0, 0,
+            0,      0,      0,      1, 0,
+          ]);
+
     return Card(
-      elevation: 1.5,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+      elevation: isAvailable ? 1.5 : 0.5,
+      color: isAvailable ? Colors.white : Colors.grey[200],
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(16),
+        side: BorderSide(
+          color: isAvailable ? Colors.transparent : Colors.grey[400]!,
+          width: isAvailable ? 0 : 1,
+        ),
+      ),
       child: InkWell(
         onTap: () {
           Navigator.push(
@@ -982,12 +999,16 @@ class _FarmerDashboardState extends State<FarmerDashboard> {
                 child: SizedBox(
                   width: 72,
                   height: 72,
-                  child: Image.network(
-                    eq.imageUrl.isNotEmpty ? eq.imageUrl : EquipmentModel.getDefaultImage(eq.type),
-                    fit: BoxFit.cover,
-                    errorBuilder: (_, __, ___) => Container(
-                      color: Colors.grey[200],
-                      child: const Icon(Icons.agriculture, color: Color(0xFF1B5E20)),
+                  child: ColorFiltered(
+                    colorFilter: imageColorFilter ??
+                        const ColorFilter.mode(Colors.transparent, BlendMode.multiply),
+                    child: Image.network(
+                      eq.imageUrl.isNotEmpty ? eq.imageUrl : EquipmentModel.getDefaultImage(eq.type),
+                      fit: BoxFit.cover,
+                      errorBuilder: (_, __, ___) => Container(
+                        color: Colors.grey[200],
+                        child: const Icon(Icons.agriculture, color: Color(0xFF1B5E20)),
+                      ),
                     ),
                   ),
                 ),
@@ -1002,7 +1023,11 @@ class _FarmerDashboardState extends State<FarmerDashboard> {
                       eq.name,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13.5, color: Color(0xFF1B5E20)),
+                      style: TextStyle(
+                        fontWeight: FontWeight.bold,
+                        fontSize: 13.5,
+                        color: isAvailable ? const Color(0xFF1B5E20) : Colors.grey[700],
+                      ),
                     ),
                     const SizedBox(height: 2),
                     Text(
@@ -1017,17 +1042,21 @@ class _FarmerDashboardState extends State<FarmerDashboard> {
                       children: [
                         Text(
                           '₹${eq.pricePerDay.toStringAsFixed(0)}/day',
-                          style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 14, color: Color(0xFF1B5E20)),
+                          style: TextStyle(
+                            fontWeight: FontWeight.w900,
+                            fontSize: 14,
+                            color: isAvailable ? const Color(0xFF1B5E20) : Colors.grey[700],
+                          ),
                         ),
                         Container(
                           padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
                           decoration: BoxDecoration(
-                            color: const Color(0xFF1B5E20),
+                            color: isAvailable ? const Color(0xFF1B5E20) : const Color(0xFFC62828),
                             borderRadius: BorderRadius.circular(8),
                           ),
-                          child: const Text(
-                            'Book',
-                            style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 11),
+                          child: Text(
+                            isAvailable ? 'Book' : 'Not Available',
+                            style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 10.5),
                           ),
                         ),
                       ],
