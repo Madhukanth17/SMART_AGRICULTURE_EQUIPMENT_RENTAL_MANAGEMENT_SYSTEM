@@ -97,9 +97,9 @@ class _AddEquipmentScreenState extends State<AddEquipmentScreen> {
     try {
       final picked = await _imagePicker.pickImage(
         source: source,
-        maxWidth: 1024,
-        maxHeight: 1024,
-        imageQuality: 85,
+        maxWidth: 720,
+        maxHeight: 720,
+        imageQuality: 70,
       );
       if (picked != null) {
         final bytes = await picked.readAsBytes();
@@ -152,7 +152,15 @@ class _AddEquipmentScreenState extends State<AddEquipmentScreen> {
   }
 
   Future<void> _saveEquipment() async {
-    if (!_formKey.currentState!.validate()) return;
+    if (!_formKey.currentState!.validate()) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Please enter Equipment Name and Rent / Day rate before publishing.'),
+          backgroundColor: Colors.red,
+        ),
+      );
+      return;
+    }
 
     final owner = AuthService.currentUser;
     if (owner == null) {
@@ -192,11 +200,14 @@ class _AddEquipmentScreenState extends State<AddEquipmentScreen> {
     try {
       final imageUrl = await _uploadImageIfNeeded();
 
+      final cleanedPrice = _priceController.text.replaceAll(RegExp(r'[^0-9.]'), '');
+      final parsedPrice = double.tryParse(cleanedPrice) ?? 0;
+
       final newEquipment = EquipmentModel(
         id: '',
         name: _nameController.text.trim(),
         type: _selectedType,
-        pricePerDay: double.parse(_priceController.text.trim()),
+        pricePerDay: parsedPrice,
         description: _descriptionController.text.trim(),
         imageUrl: imageUrl,
         ownerPhone: owner.phone,
@@ -373,6 +384,11 @@ class _AddEquipmentScreenState extends State<AddEquipmentScreen> {
     return InputDecoration(
       isDense: true,
       hintText: hintText,
+      hintStyle: TextStyle(
+        color: Colors.grey[400],
+        fontWeight: FontWeight.normal,
+        fontSize: 12.5,
+      ),
       prefixText: prefixText,
       prefixStyle: const TextStyle(fontWeight: FontWeight.w900, color: Color(0xFF1B5E20)),
       filled: true,
@@ -497,12 +513,17 @@ class _AddEquipmentScreenState extends State<AddEquipmentScreen> {
                       const SizedBox(height: 4),
                       TextFormField(
                         controller: _priceController,
-                        keyboardType: TextInputType.number,
+                        keyboardType: const TextInputType.numberWithOptions(decimal: true),
                         style: const TextStyle(fontSize: 13, fontWeight: FontWeight.bold),
-                        decoration: _denseFieldDecoration(hintText: '1500', prefixText: '₹ '),
+                        decoration: _denseFieldDecoration(hintText: 'e.g. 1500', prefixText: '₹ '),
                         validator: (val) {
-                          if (val == null || double.tryParse(val.trim()) == null) {
+                          if (val == null || val.trim().isEmpty) {
                             return 'Enter rate';
+                          }
+                          final cleaned = val.replaceAll(RegExp(r'[^0-9.]'), '');
+                          final parsed = double.tryParse(cleaned);
+                          if (parsed == null || parsed <= 0) {
+                            return 'Invalid rate';
                           }
                           return null;
                         },

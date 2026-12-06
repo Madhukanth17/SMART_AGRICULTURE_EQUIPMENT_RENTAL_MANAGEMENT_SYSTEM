@@ -114,7 +114,7 @@ class FirestoreService {
     try {
       final docRef = _equipmentCol.doc();
       final newEquipment = equipment.copyWith(id: docRef.id);
-      await docRef.set(newEquipment.toMap());
+      await docRef.set(newEquipment.toMap()).timeout(const Duration(seconds: 12));
       return docRef.id;
     } catch (e) {
       throw 'Failed to add equipment: $e';
