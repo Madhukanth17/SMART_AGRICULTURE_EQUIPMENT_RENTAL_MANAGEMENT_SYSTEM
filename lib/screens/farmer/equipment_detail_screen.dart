@@ -1,3 +1,4 @@
+import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 import '../../models/equipment_model.dart';
 import '../../models/booking_model.dart';
@@ -90,19 +91,24 @@ class _EquipmentDetailScreenState extends State<EquipmentDetailScreen> {
 
       final token = bookingId.length > 8 ? bookingId.substring(0, 8).toUpperCase() : bookingId.toUpperCase();
 
-      // 1. Dispatch SMS to Equipment Owner FIRST, then Farmer, and capture real delivery status
-      final smsResult = await SmsService.sendBookingSms(booking: booking, token: token);
+      // 1. Dispatch SMS to Equipment Owner FIRST (Free Android SIM / SmsQueue Relay / Gateway)
+      final smsResult = await SmsService.sendBookingSms(
+        booking: booking,
+        token: token,
+        bookingId: bookingId,
+      );
       final ownerPhone = (smsResult['ownerPhone'] as String?) ?? SmsService.resolveOwnerPhone(booking.ownerPhone);
       final ownerMsg = (smsResult['ownerMsg'] as String?) ?? SmsService.generateOwnerSms(booking, token);
-      final ownerDelivered = smsResult['ownerDelivered'] == true;
-      final ownerDeliveryMethod = (smsResult['ownerDeliveryMethod'] as String?) ?? 'Not Sent';
+      final initialOwnerDelivered = smsResult['ownerDelivered'] == true;
+      final initialDeliveryMethod = (smsResult['ownerDeliveryMethod'] as String?) ?? 'Pending Free Relay / Share';
       final ownerError = smsResult['ownerError'] as String?;
+      final smsQueueId = smsResult['smsQueueId'] as String?;
 
       final farmerPhone = (smsResult['farmerPhone'] as String?) ?? SmsService.cleanPhone(booking.smsAlertPhone);
       final farmerMsg = (smsResult['farmerMsg'] as String?) ?? SmsService.generateFarmerSms(booking, token);
       final farmerDelivered = smsResult['farmerDelivered'] == true;
 
-      if (!ownerDelivered) {
+      if (!initialOwnerDelivered) {
         SmsService.triggerInstantBookingNotification(booking: booking, token: token);
       }
 
@@ -111,16 +117,16 @@ class _EquipmentDetailScreenState extends State<EquipmentDetailScreen> {
       // 2. Display Top Notification Bar sliding down from the status bar on screen
       TopNotificationBanner.show(
         context: context,
-        title: ownerDelivered ? 'Owner SMS Sent (+91 $ownerPhone)' : 'Booking Confirmed!',
+        title: initialOwnerDelivered ? 'Owner SMS Sent (+91 $ownerPhone)' : 'Booking Confirmed!',
         sender: 'AgriRental SMS',
         phone: ownerPhone,
-        message: ownerDelivered
+        message: initialOwnerDelivered
             ? ownerMsg
             : 'Tap to send SMS alert to Owner (+91 $ownerPhone) for ${widget.equipment.name} (#$token).',
         onTap: () => SmsService.launchNativeSms(ownerPhone, ownerMsg),
       );
 
-      // 3. Confirmation Receipt Dialog showing Owner SMS Alert & Farmer Notification status
+      // 3. Confirmation Receipt Dialog showing live Owner SMS Alert & Farmer Notification status
       await showDialog(
         context: context,
         barrierDismissible: false,
@@ -169,112 +175,128 @@ class _EquipmentDetailScreenState extends State<EquipmentDetailScreen> {
                 _buildReceiptRow('Total Cash Due', '₹${_totalPrice.toStringAsFixed(0)}', isBold: true),
                 const Divider(height: 16),
 
-                // Owner SMS Alert Card (Real Delivery Status)
-                Container(
-                  padding: const EdgeInsets.all(10),
-                  decoration: BoxDecoration(
-                    color: ownerDelivered ? const Color(0xFFF1F8E9) : const Color(0xFFFFF3E0),
-                    borderRadius: BorderRadius.circular(12),
-                    border: Border.all(
-                      color: ownerDelivered ? const Color(0xFFA5D6A7) : const Color(0xFFFFB74D),
-                    ),
-                  ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Row(
+                // Live Owner SMS Alert Card (auto-updates if Android Relay sends SIM SMS!)
+                StreamBuilder<DocumentSnapshot>(
+                  stream: smsQueueId != null ? SmsService.watchSmsQueueDoc(smsQueueId) : null,
+                  builder: (context, qSnap) {
+                    bool ownerDelivered = initialOwnerDelivered;
+                    String deliveryMethod = initialDeliveryMethod;
+
+                    if (qSnap.hasData && qSnap.data!.exists) {
+                      final qData = qSnap.data!.data() as Map<String, dynamic>? ?? {};
+                      if (qData['status'] == 'sent') {
+                        ownerDelivered = true;
+                        deliveryMethod = (qData['deliveryMethod'] ?? 'Android SIM SMS').toString();
+                      }
+                    }
+
+                    return Container(
+                      padding: const EdgeInsets.all(10),
+                      decoration: BoxDecoration(
+                        color: ownerDelivered ? const Color(0xFFF1F8E9) : const Color(0xFFFFF8E1),
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(
+                          color: ownerDelivered ? const Color(0xFFA5D6A7) : const Color(0xFFFFCC80),
+                        ),
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Icon(
-                            ownerDelivered ? Icons.sms_rounded : Icons.warning_amber_rounded,
-                            color: ownerDelivered ? const Color(0xFF1B5E20) : const Color(0xFFE65100),
-                            size: 16,
-                          ),
-                          const SizedBox(width: 6),
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  'Owner SMS Alert: +91 $ownerPhone',
-                                  style: const TextStyle(
-                                    fontWeight: FontWeight.w900,
-                                    fontSize: 11.5,
-                                    color: Colors.black87,
-                                  ),
+                          Row(
+                            children: [
+                              Icon(
+                                ownerDelivered ? Icons.sms_rounded : Icons.notifications_active_outlined,
+                                color: ownerDelivered ? const Color(0xFF1B5E20) : const Color(0xFFE65100),
+                                size: 16,
+                              ),
+                              const SizedBox(width: 6),
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      'Owner SMS Alert: +91 $ownerPhone',
+                                      style: const TextStyle(
+                                        fontWeight: FontWeight.w900,
+                                        fontSize: 11.5,
+                                        color: Colors.black87,
+                                      ),
+                                    ),
+                                    Text(
+                                      ownerDelivered
+                                          ? 'Sent via $deliveryMethod'
+                                          : (ownerError ?? 'Free mode: Tap SMS or WhatsApp Owner below'),
+                                      style: TextStyle(
+                                        fontSize: 10,
+                                        color: ownerDelivered ? const Color(0xFF2E7D32) : const Color(0xFFBF360C),
+                                        fontWeight: FontWeight.w600,
+                                      ),
+                                    ),
+                                  ],
                                 ),
-                                Text(
-                                  ownerDelivered
-                                      ? 'Sent via $ownerDeliveryMethod'
-                                      : (ownerError ?? 'Gateway not active — use SMS/WhatsApp button below'),
-                                  style: TextStyle(
-                                    fontSize: 10,
-                                    color: ownerDelivered ? const Color(0xFF2E7D32) : const Color(0xFFBF360C),
-                                    fontWeight: FontWeight.w600,
-                                  ),
+                              ),
+                              Container(
+                                padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                                decoration: BoxDecoration(
+                                  color: ownerDelivered ? const Color(0xFF2E7D32) : const Color(0xFFE65100),
+                                  borderRadius: BorderRadius.circular(8),
                                 ),
-                              ],
-                            ),
+                                child: Text(
+                                  ownerDelivered ? 'SENT' : 'READY',
+                                  style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 9.5),
+                                ),
+                              ),
+                            ],
                           ),
+                          const SizedBox(height: 6),
                           Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                            padding: const EdgeInsets.all(7),
                             decoration: BoxDecoration(
-                              color: ownerDelivered ? const Color(0xFF2E7D32) : const Color(0xFFE65100),
+                              color: Colors.white,
                               borderRadius: BorderRadius.circular(8),
+                              border: Border.all(color: Colors.grey[300]!),
                             ),
                             child: Text(
-                              ownerDelivered ? 'SENT' : 'PENDING',
-                              style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 9.5),
+                              ownerMsg,
+                              style: TextStyle(fontSize: 10.5, color: Colors.grey[850], height: 1.3),
                             ),
+                          ),
+                          const SizedBox(height: 8),
+                          Row(
+                            children: [
+                              Expanded(
+                                child: ElevatedButton.icon(
+                                  onPressed: () => SmsService.launchNativeSms(ownerPhone, ownerMsg),
+                                  style: ElevatedButton.styleFrom(
+                                    backgroundColor: const Color(0xFF1B5E20),
+                                    foregroundColor: Colors.white,
+                                    padding: const EdgeInsets.symmetric(vertical: 7),
+                                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(9)),
+                                  ),
+                                  icon: const Icon(Icons.sms_rounded, size: 13),
+                                  label: const Text('SMS Owner', style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.bold)),
+                                ),
+                              ),
+                              const SizedBox(width: 8),
+                              Expanded(
+                                child: ElevatedButton.icon(
+                                  onPressed: () => SmsService.launchWhatsApp(ownerPhone, ownerMsg),
+                                  style: ElevatedButton.styleFrom(
+                                    backgroundColor: const Color(0xFF25D366),
+                                    foregroundColor: Colors.white,
+                                    padding: const EdgeInsets.symmetric(vertical: 7),
+                                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(9)),
+                                  ),
+                                  icon: const Icon(Icons.chat_bubble_rounded, size: 13),
+                                  label: const Text('WhatsApp Owner', style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.bold)),
+                                ),
+                              ),
+                            ],
                           ),
                         ],
                       ),
-                      const SizedBox(height: 6),
-                      Container(
-                        padding: const EdgeInsets.all(7),
-                        decoration: BoxDecoration(
-                          color: Colors.white,
-                          borderRadius: BorderRadius.circular(8),
-                          border: Border.all(color: Colors.grey[300]!),
-                        ),
-                        child: Text(
-                          ownerMsg,
-                          style: TextStyle(fontSize: 10.5, color: Colors.grey[850], height: 1.3),
-                        ),
-                      ),
-                      const SizedBox(height: 8),
-                      Row(
-                        children: [
-                          Expanded(
-                            child: ElevatedButton.icon(
-                              onPressed: () => SmsService.launchNativeSms(ownerPhone, ownerMsg),
-                              style: ElevatedButton.styleFrom(
-                                backgroundColor: const Color(0xFF1B5E20),
-                                foregroundColor: Colors.white,
-                                padding: const EdgeInsets.symmetric(vertical: 7),
-                                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(9)),
-                              ),
-                              icon: const Icon(Icons.sms_rounded, size: 13),
-                              label: const Text('SMS Owner', style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.bold)),
-                            ),
-                          ),
-                          const SizedBox(width: 8),
-                          Expanded(
-                            child: ElevatedButton.icon(
-                              onPressed: () => SmsService.launchWhatsApp(ownerPhone, ownerMsg),
-                              style: ElevatedButton.styleFrom(
-                                backgroundColor: const Color(0xFF25D366),
-                                foregroundColor: Colors.white,
-                                padding: const EdgeInsets.symmetric(vertical: 7),
-                                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(9)),
-                              ),
-                              icon: const Icon(Icons.chat_bubble_rounded, size: 13),
-                              label: const Text('WhatsApp Owner', style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.bold)),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ],
-                  ),
+                    );
+                  },
                 ),
                 const SizedBox(height: 10),
 

@@ -1,8 +1,13 @@
+import 'dart:async';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import '../../models/booking_model.dart';
 import '../../models/equipment_model.dart';
 import '../../services/auth_service.dart';
 import '../../services/firestore_service.dart';
+import '../../services/sms_service.dart';
 import '../../widgets/equipment_card.dart';
+import '../../widgets/top_notification_banner.dart';
 import '../auth/login_screen.dart';
 import '../farmer/farmer_dashboard.dart';
 import 'add_equipment_screen.dart';
@@ -22,6 +27,80 @@ class _OwnerDashboardState extends State<OwnerDashboard> {
 
   int _currentIndex = 0;
   String _selectedCategoryFilter = 'All';
+  StreamSubscription<List<BookingModel>>? _bookingAlertSub;
+  final Set<String> _knownBookingIds = {};
+  bool _initialBookingsLoaded = false;
+  bool _smsRelayEnabled = SmsService.isRelayActive;
+
+  @override
+  void initState() {
+    super.initState();
+    _startIncomingBookingListener();
+  }
+
+  @override
+  void dispose() {
+    _bookingAlertSub?.cancel();
+    super.dispose();
+  }
+
+  void _startIncomingBookingListener() {
+    final owner = AuthService.currentUser;
+    if (owner == null || owner.phone.trim().isEmpty) return;
+
+    _bookingAlertSub =
+        _firestoreService.getOwnerBookingsStream(owner.phone).listen((bookings) {
+      if (!_initialBookingsLoaded) {
+        for (final b in bookings) {
+          _knownBookingIds.add(b.id);
+        }
+        _initialBookingsLoaded = true;
+        return;
+      }
+
+      for (final b in bookings) {
+        if (!_knownBookingIds.contains(b.id)) {
+          _knownBookingIds.add(b.id);
+          if (b.isConfirmed && mounted) {
+            TopNotificationBanner.show(
+              context: context,
+              title: 'New Booking: ${b.equipmentName}',
+              sender: 'Owner Alert',
+              phone: b.farmerPhone,
+              message:
+                  '${b.farmerName} booked for ${b.days} day(s) • Cash: ₹${b.totalAmount.toStringAsFixed(0)}',
+              onTap: () {
+                if (mounted) setState(() => _currentIndex = 2);
+              },
+            );
+          }
+        }
+      }
+    });
+  }
+
+  Future<void> _toggleAndroidSmsRelay(bool enable) async {
+    setState(() => _smsRelayEnabled = enable);
+    if (enable) {
+      await SmsService.startAndroidSmsRelay(
+        onDispatched: (ownerPhone, equipmentName, success) {
+          if (!mounted) return;
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text(
+                success
+                    ? 'Free SIM SMS dispatched to +91 $ownerPhone ($equipmentName)'
+                    : 'Failed to send SIM SMS to +91 $ownerPhone (grant SMS permission)',
+              ),
+              backgroundColor: success ? const Color(0xFF2E7D32) : Colors.orange[800],
+            ),
+          );
+        },
+      );
+    } else {
+      await SmsService.stopAndroidSmsRelay();
+    }
+  }
 
   final List<String> _categories = [
     'All',
@@ -514,6 +593,40 @@ class _OwnerDashboardState extends State<OwnerDashboard> {
                         ],
                       ),
                     ),
+                    if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) ...[
+                      const SizedBox(height: 8),
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+                        decoration: BoxDecoration(
+                          color: _smsRelayEnabled ? const Color(0xFFE8F5E9) : Colors.white,
+                          borderRadius: BorderRadius.circular(12),
+                          border: Border.all(
+                            color: _smsRelayEnabled ? const Color(0xFF2E7D32) : Colors.grey[300]!,
+                          ),
+                        ),
+                        child: Row(
+                          children: [
+                            Icon(
+                              Icons.cell_tower_rounded,
+                              size: 18,
+                              color: _smsRelayEnabled ? const Color(0xFF1B5E20) : Colors.grey[600],
+                            ),
+                            const SizedBox(width: 8),
+                            const Expanded(
+                              child: Text(
+                                'Free Android SIM SMS Relay (Auto-sends Web bookings via your SIM)',
+                                style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700),
+                              ),
+                            ),
+                            Switch(
+                              value: _smsRelayEnabled,
+                              activeThumbColor: const Color(0xFF1B5E20),
+                              onChanged: _toggleAndroidSmsRelay,
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
                     const SizedBox(height: 12),
 
                     // Category Filter Chips

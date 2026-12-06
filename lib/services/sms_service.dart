@@ -1,4 +1,6 @@
+import 'dart:async';
 import 'dart:convert';
+import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:http/http.dart' as http;
@@ -13,7 +15,15 @@ class SmsService {
   static const MethodChannel _androidSmsChannel =
       MethodChannel('com.example.agri_rental/sms');
 
-  /// Fast2SMS API Key (note: Fast2SMS Quick SMS route 'q' requires at least one INR 100+ recharge on the account)
+  static CollectionReference get _smsQueueCol =>
+      FirebaseFirestore.instance.collection('SmsQueue');
+
+  static StreamSubscription<QuerySnapshot>? _relaySubscription;
+  static final Set<String> _processingQueueIds = {};
+  static bool _isRelayActive = false;
+  static bool get isRelayActive => _isRelayActive;
+
+  /// Optional Fast2SMS API Key (auto-used if account has API route enabled)
   static const String fast2smsApiKey =
       '233WNdZTXAbynjhTFQy4AgRApfHK3k5iFqMsjfo2Jov9QRxqscIRESpz3edAaHCV1lCiYViCa1nmlz5s';
 
@@ -25,7 +35,6 @@ class SmsService {
   };
 
   /// Optional real owner numbers to notify when demo catalogue machines are booked
-  /// (or to CC on bookings once provided).
   static const List<String> verifiedOwnerNumbers = [];
 
   /// Format phone to standard 10-digit Indian mobile
@@ -61,14 +70,14 @@ class SmsService {
         'Token: #$token.';
   }
 
-  /// Internal helper: send SMS via Fast2SMS bulkV2 and return exact status + error message
-  static Future<Map<String, dynamic>> _sendViaFast2Sms({
+  /// Optional Fast2SMS HTTP attempt (silently skipped if account isn't recharged)
+  static Future<Map<String, dynamic>> _tryFast2Sms({
     required String phone10Digit,
     required String message,
   }) async {
     final cleaned = cleanPhone(phone10Digit);
     if (cleaned.length != 10) {
-      return {'success': false, 'error': 'Invalid 10-digit phone number: $phone10Digit'};
+      return {'success': false, 'error': 'Invalid 10-digit phone number'};
     }
 
     try {
@@ -85,23 +94,20 @@ class SmsService {
           'flash': '0',
           'numbers': cleaned,
         },
-      ).timeout(const Duration(seconds: 6));
+      ).timeout(const Duration(seconds: 4));
 
-      debugPrint('📨 [Fast2SMS Response ($cleaned)]: ${response.body}');
       final data = jsonDecode(response.body);
       if (response.statusCode == 200 &&
           (data['return'] == true || data['status_code'] == 200)) {
         return {'success': true, 'error': null};
       }
-      final errMsg = data['message']?.toString() ?? 'Gateway status ${response.statusCode}';
-      return {'success': false, 'error': 'Fast2SMS: $errMsg'};
-    } catch (e) {
-      debugPrint('⚠️ [Fast2SMS Gateway error ($cleaned)]: $e');
-      return {'success': false, 'error': 'Gateway unreachable: $e'};
+      return {'success': false, 'error': 'Gateway inactive'};
+    } catch (_) {
+      return {'success': false, 'error': 'Gateway unreachable'};
     }
   }
 
-  /// Send SMS directly via Android SIM using SmsManager (only works on Android APK, not Web)
+  /// Send SMS directly via Android SIM using SmsManager (100% Free on Android APK)
   static Future<bool> sendDirectAndroidSms(String phone, String message) async {
     if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) return false;
     final clean = cleanPhone(phone);
@@ -122,10 +128,66 @@ class SmsService {
     }
   }
 
-  /// Dispatch booking SMS — ALWAYS prioritizes sending to the Equipment Owner's phone first
+  /// Watch a single SmsQueue document for real-time Android SIM relay updates
+  static Stream<DocumentSnapshot> watchSmsQueueDoc(String docId) {
+    return _smsQueueCol.doc(docId).snapshots();
+  }
+
+  /// Start Free Android SMS Relay listener (for Android APK devices to dispatch Web bookings via SIM)
+  static Future<void> startAndroidSmsRelay({
+    void Function(String ownerPhone, String equipmentName, bool success)? onDispatched,
+  }) async {
+    if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) return;
+    if (_relaySubscription != null) return;
+
+    _isRelayActive = true;
+    _relaySubscription = _smsQueueCol
+        .where('status', isEqualTo: 'pending')
+        .snapshots()
+        .listen((snapshot) async {
+      for (final doc in snapshot.docs) {
+        if (_processingQueueIds.contains(doc.id)) continue;
+        _processingQueueIds.add(doc.id);
+
+        try {
+          final data = doc.data() as Map<String, dynamic>? ?? {};
+          final ownerPhone = cleanPhone((data['ownerPhone'] ?? '').toString());
+          final message = (data['message'] ?? '').toString();
+          final equipmentName = (data['equipmentName'] ?? 'Machinery').toString();
+
+          if (ownerPhone.length == 10 && message.isNotEmpty) {
+            final sent = await sendDirectAndroidSms(ownerPhone, message);
+            if (sent) {
+              await doc.reference.update({
+                'status': 'sent',
+                'deliveryMethod': 'Android SIM SMS (Free Relay)',
+                'sentAt': FieldValue.serverTimestamp(),
+              });
+              onDispatched?.call(ownerPhone, equipmentName, true);
+            } else {
+              onDispatched?.call(ownerPhone, equipmentName, false);
+            }
+          }
+        } catch (e) {
+          debugPrint('⚠️ [SMS Relay Error]: $e');
+        } finally {
+          _processingQueueIds.remove(doc.id);
+        }
+      }
+    });
+  }
+
+  static Future<void> stopAndroidSmsRelay() async {
+    await _relaySubscription?.cancel();
+    _relaySubscription = null;
+    _isRelayActive = false;
+  }
+
+  /// Dispatch booking SMS — prioritizes Free Android SIM SMS / Free SMS Relay Queue + optional gateway
   static Future<Map<String, dynamic>> sendBookingSms({
     required BookingModel booking,
     required String token,
+    String? bookingId,
   }) async {
     final farmerPhone = cleanPhone(
         booking.smsAlertPhone.isNotEmpty ? booking.smsAlertPhone : booking.farmerPhone);
@@ -134,59 +196,83 @@ class SmsService {
     final farmerMsg = generateFarmerSms(booking, token);
     final ownerMsg = generateOwnerSms(booking, token);
 
-    debugPrint('📨 [Owner SMS] Dispatching to Owner +91 $ownerPhone: $ownerMsg');
-    debugPrint('📨 [Farmer SMS] Dispatching to Farmer +91 $farmerPhone: $farmerMsg');
-
     bool ownerDelivered = false;
-    String ownerDeliveryMethod = 'Not Sent';
+    String ownerDeliveryMethod = 'Pending Free Relay / Share';
     String? ownerError;
 
-    // 1. Send to Equipment Owner FIRST (even if ownerPhone == farmerPhone during testing)
+    // 1. On Android phone, send REAL free SIM SMS to Owner immediately
     if (ownerPhone.length == 10) {
-      final ownerRes = await _sendViaFast2Sms(
-        phone10Digit: ownerPhone,
-        message: ownerMsg,
-      );
-      if (ownerRes['success'] == true) {
-        ownerDelivered = true;
-        ownerDeliveryMethod = 'Fast2SMS Gateway';
-      } else {
-        ownerError = ownerRes['error'] as String?;
-        // On Android phone, fall back to direct SIM SmsManager automatically
-        if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) {
-          final simSent = await sendDirectAndroidSms(ownerPhone, ownerMsg);
-          if (simSent) {
-            ownerDelivered = true;
-            ownerDeliveryMethod = 'Android SIM SMS';
-            ownerError = null;
-          }
+      if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) {
+        final simSent = await sendDirectAndroidSms(ownerPhone, ownerMsg);
+        if (simSent) {
+          ownerDelivered = true;
+          ownerDeliveryMethod = 'Android SIM SMS (Free)';
         }
       }
 
-      // Also notify any extra verifiedOwnerNumbers configured
+      // 2. Also try Fast2SMS if account is unlocked/recharged
+      if (!ownerDelivered) {
+        final gwRes = await _tryFast2Sms(phone10Digit: ownerPhone, message: ownerMsg);
+        if (gwRes['success'] == true) {
+          ownerDelivered = true;
+          ownerDeliveryMethod = 'SMS Gateway';
+        }
+      }
+
+      // Notify any extra verifiedOwnerNumbers if configured
       for (final extra in verifiedOwnerNumbers) {
         final cleanExtra = cleanPhone(extra);
         if (cleanExtra.length == 10 && cleanExtra != ownerPhone) {
-          await _sendViaFast2Sms(phone10Digit: cleanExtra, message: ownerMsg);
+          if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) {
+            await sendDirectAndroidSms(cleanExtra, ownerMsg);
+          } else {
+            await _tryFast2Sms(phone10Digit: cleanExtra, message: ownerMsg);
+          }
         }
       }
     } else {
-      ownerError = 'Owner phone number is invalid ($ownerPhone).';
+      ownerError = 'Invalid owner phone number ($ownerPhone).';
     }
 
-    // 2. Send confirmation SMS to Farmer
-    bool farmerDelivered = false;
-    String? farmerError;
-    if (farmerPhone.length == 10) {
-      final farmerRes = await _sendViaFast2Sms(
-        phone10Digit: farmerPhone,
-        message: farmerMsg,
-      );
-      if (farmerRes['success'] == true) {
-        farmerDelivered = true;
-      } else {
-        farmerError = farmerRes['error'] as String?;
+    // 3. Log in Firestore SmsQueue (allows Android Relay device to auto-send SIM SMS for Web bookings!)
+    String? smsQueueId;
+    if (ownerPhone.length == 10) {
+      try {
+        final qRef = _smsQueueCol.doc();
+        await qRef.set({
+          'bookingId': bookingId ?? booking.id,
+          'token': token,
+          'equipmentName': booking.equipmentName,
+          'farmerName': booking.farmerName,
+          'farmerPhone': farmerPhone,
+          'ownerPhone': ownerPhone,
+          'message': ownerMsg,
+          'status': ownerDelivered ? 'sent' : 'pending',
+          'deliveryMethod': ownerDeliveryMethod,
+          'createdAt': FieldValue.serverTimestamp(),
+        });
+        smsQueueId = qRef.id;
+      } catch (e) {
+        debugPrint('⚠️ [SmsQueue Write Error]: $e');
       }
+    }
+
+    if (!ownerDelivered && ownerError == null) {
+      ownerError = kIsWeb
+          ? 'Free mode: Tap SMS / WhatsApp Owner below, or enable Relay on Android app.'
+          : 'Grant SMS permission or tap SMS / WhatsApp Owner below.';
+    }
+
+    // 4. Optional farmer SMS check
+    bool farmerDelivered = false;
+    if (farmerPhone.length == 10 && !kIsWeb && defaultTargetPlatform == TargetPlatform.android) {
+      // Avoid double-prompting if already failed permission on owner
+      if (ownerDelivered) {
+        farmerDelivered = await sendDirectAndroidSms(farmerPhone, farmerMsg);
+      }
+    } else if (farmerPhone.length == 10) {
+      final fRes = await _tryFast2Sms(phone10Digit: farmerPhone, message: farmerMsg);
+      farmerDelivered = fRes['success'] == true;
     }
 
     return {
@@ -198,12 +284,12 @@ class SmsService {
       'ownerDeliveryMethod': ownerDeliveryMethod,
       'ownerError': ownerError,
       'farmerDelivered': farmerDelivered,
-      'farmerError': farmerError,
+      'smsQueueId': smsQueueId,
       'gatewayDelivered': ownerDelivered || farmerDelivered,
     };
   }
 
-  /// Launch native system SMS app with pre-filled message
+  /// Launch native system SMS app with pre-filled message (Free)
   static Future<bool> launchNativeSms(String phone, String message) async {
     final clean = cleanPhone(phone);
     final uri = Uri(
@@ -219,7 +305,6 @@ class SmsService {
       }
     } catch (_) {}
 
-    // Fallback URL scheme
     try {
       final rawUri = Uri.parse('sms:+91$clean?body=${Uri.encodeComponent(message)}');
       await launchUrl(rawUri, mode: LaunchMode.externalApplication);
@@ -229,7 +314,7 @@ class SmsService {
     return false;
   }
 
-  /// Launch WhatsApp with pre-filled message directly to user's phone
+  /// Launch WhatsApp with pre-filled message directly to user's phone (Free)
   static Future<bool> launchWhatsApp(String phone, String message) async {
     final clean = cleanPhone(phone);
     final encodedMsg = Uri.encodeComponent(message);
@@ -256,7 +341,7 @@ class SmsService {
     }
   }
 
-  /// Trigger instant notification for owner on mobile SMS app if gateway wasn't able to deliver
+  /// Trigger native SMS app on mobile if direct SIM SMS was not already sent
   static Future<void> triggerInstantBookingNotification({
     required BookingModel booking,
     required String token,
@@ -264,11 +349,8 @@ class SmsService {
     final ownerPhone = resolveOwnerPhone(booking.ownerPhone);
     final ownerMsg = generateOwnerSms(booking, token);
 
-    debugPrint('⚡ [Instant Notification] Targeting Owner +91 $ownerPhone');
-
     if (!kIsWeb) {
-      final smsSent = await launchNativeSms(ownerPhone, ownerMsg);
-      if (smsSent) return;
+      await launchNativeSms(ownerPhone, ownerMsg);
     }
   }
 }
