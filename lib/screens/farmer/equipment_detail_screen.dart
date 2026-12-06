@@ -100,8 +100,6 @@ class _EquipmentDetailScreenState extends State<EquipmentDetailScreen> {
       final ownerPhone = (smsResult['ownerPhone'] as String?) ?? SmsService.resolveOwnerPhone(booking.ownerPhone);
       final ownerMsg = (smsResult['ownerMsg'] as String?) ?? SmsService.generateOwnerSms(booking, token);
       final initialOwnerDelivered = smsResult['ownerDelivered'] == true;
-      final initialDeliveryMethod = (smsResult['ownerDeliveryMethod'] as String?) ?? 'Pending Free Relay / Share';
-      final ownerError = smsResult['ownerError'] as String?;
       final smsQueueId = smsResult['smsQueueId'] as String?;
 
       final farmerPhone = (smsResult['farmerPhone'] as String?) ?? SmsService.cleanPhone(booking.smsAlertPhone);
@@ -113,18 +111,13 @@ class _EquipmentDetailScreenState extends State<EquipmentDetailScreen> {
       // 2. Display Top Notification Bar sliding down from the status bar on screen
       TopNotificationBanner.show(
         context: context,
-        title: initialOwnerDelivered
-            ? 'Owner WhatsApp Sent (+91 $ownerPhone)'
-            : 'Booking Confirmed!',
+        title: 'Owner Notified (+91 $ownerPhone)',
         sender: 'AgriRental Alert',
         phone: ownerPhone,
-        message: initialOwnerDelivered
-            ? ownerMsg
-            : 'Tap to send alert to Owner (+91 $ownerPhone) for ${widget.equipment.name} (#$token).',
-        onTap: () => SmsService.launchWhatsApp(ownerPhone, ownerMsg),
+        message: 'Booking #$token sent to Owner Portal Notification Bell for ${widget.equipment.name}.',
       );
 
-      // 3. Confirmation Receipt Dialog showing live Owner SMS Alert & Farmer Notification status
+      // 3. Confirmation Receipt Dialog showing live Owner Portal Notification & optional share actions
       await showDialog(
         context: context,
         barrierDismissible: false,
@@ -173,38 +166,36 @@ class _EquipmentDetailScreenState extends State<EquipmentDetailScreen> {
                 _buildReceiptRow('Total Cash Due', '₹${_totalPrice.toStringAsFixed(0)}', isBold: true),
                 const Divider(height: 16),
 
-                // Live Owner SMS Alert Card (auto-updates if Android Relay sends SIM SMS!)
+                // Live Owner Portal Notification Status Card
                 StreamBuilder<DocumentSnapshot>(
                   stream: smsQueueId != null ? SmsService.watchSmsQueueDoc(smsQueueId) : null,
                   builder: (context, qSnap) {
-                    bool ownerDelivered = initialOwnerDelivered;
-                    String deliveryMethod = initialDeliveryMethod;
+                    bool smsDelivered = initialOwnerDelivered;
+                    String deliveryMethod = 'In-App Owner Portal Notification';
 
                     if (qSnap.hasData && qSnap.data!.exists) {
                       final qData = qSnap.data!.data() as Map<String, dynamic>? ?? {};
                       if (qData['status'] == 'sent') {
-                        ownerDelivered = true;
-                        deliveryMethod = (qData['deliveryMethod'] ?? 'Android SIM SMS').toString();
+                        smsDelivered = true;
+                        deliveryMethod = (qData['deliveryMethod'] ?? 'In-App + SMS').toString();
                       }
                     }
 
                     return Container(
                       padding: const EdgeInsets.all(10),
                       decoration: BoxDecoration(
-                        color: ownerDelivered ? const Color(0xFFF1F8E9) : const Color(0xFFFFF8E1),
+                        color: const Color(0xFFF1F8E9),
                         borderRadius: BorderRadius.circular(12),
-                        border: Border.all(
-                          color: ownerDelivered ? const Color(0xFFA5D6A7) : const Color(0xFFFFCC80),
-                        ),
+                        border: Border.all(color: const Color(0xFFA5D6A7)),
                       ),
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Row(
                             children: [
-                              Icon(
-                                ownerDelivered ? Icons.mark_chat_read_rounded : Icons.notifications_active_outlined,
-                                color: ownerDelivered ? const Color(0xFF1B5E20) : const Color(0xFFE65100),
+                              const Icon(
+                                Icons.notifications_active_rounded,
+                                color: Color(0xFF1B5E20),
                                 size: 16,
                               ),
                               const SizedBox(width: 6),
@@ -213,7 +204,7 @@ class _EquipmentDetailScreenState extends State<EquipmentDetailScreen> {
                                   crossAxisAlignment: CrossAxisAlignment.start,
                                   children: [
                                     Text(
-                                      'Owner WhatsApp Alert: +91 $ownerPhone',
+                                      'Owner Notified: +91 $ownerPhone',
                                       style: const TextStyle(
                                         fontWeight: FontWeight.w900,
                                         fontSize: 11.5,
@@ -221,12 +212,12 @@ class _EquipmentDetailScreenState extends State<EquipmentDetailScreen> {
                                       ),
                                     ),
                                     Text(
-                                      ownerDelivered
-                                          ? 'Delivered automatically via $deliveryMethod'
-                                          : (ownerError ?? 'Owner can link free WhatsApp key in Owner Profile'),
-                                      style: TextStyle(
+                                      smsDelivered
+                                          ? 'Sent via $deliveryMethod'
+                                          : 'Live alert sent to Owner Portal Notification Bell',
+                                      style: const TextStyle(
                                         fontSize: 10,
-                                        color: ownerDelivered ? const Color(0xFF2E7D32) : const Color(0xFFBF360C),
+                                        color: Color(0xFF2E7D32),
                                         fontWeight: FontWeight.w600,
                                       ),
                                     ),
@@ -236,12 +227,12 @@ class _EquipmentDetailScreenState extends State<EquipmentDetailScreen> {
                               Container(
                                 padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
                                 decoration: BoxDecoration(
-                                  color: ownerDelivered ? const Color(0xFF2E7D32) : const Color(0xFFE65100),
+                                  color: const Color(0xFF2E7D32),
                                   borderRadius: BorderRadius.circular(8),
                                 ),
-                                child: Text(
-                                  ownerDelivered ? 'SENT' : 'MANUAL',
-                                  style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 9.5),
+                                child: const Text(
+                                  'SENT',
+                                  style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 9.5),
                                 ),
                               ),
                             ],

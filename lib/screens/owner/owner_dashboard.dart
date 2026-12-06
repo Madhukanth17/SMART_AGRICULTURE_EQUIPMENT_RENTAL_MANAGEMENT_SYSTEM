@@ -1,6 +1,8 @@
 import 'dart:async';
+import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:intl/intl.dart';
 import '../../models/booking_model.dart';
 import '../../models/equipment_model.dart';
 import '../../services/auth_service.dart';
@@ -25,18 +27,356 @@ class _OwnerDashboardState extends State<OwnerDashboard> {
   final _authService = AuthService();
   final _firestoreService = FirestoreService();
 
+  static final Map<String, DateTime> _sessionLastNotifSeen = {};
+
   int _currentIndex = 0;
   String _selectedCategoryFilter = 'All';
   StreamSubscription<List<BookingModel>>? _bookingAlertSub;
   final Set<String> _knownBookingIds = {};
   bool _initialBookingsLoaded = false;
   bool _smsRelayEnabled = SmsService.isRelayActive;
+  DateTime? _lastNotifSeenAt;
 
   @override
   void initState() {
     super.initState();
+    _loadLastNotifSeen();
     _startIncomingBookingListener();
     _autoStartRelayIfPermitted();
+  }
+
+  Future<void> _loadLastNotifSeen() async {
+    final phone = AuthService.currentUser?.phone.trim() ?? '';
+    if (phone.isEmpty) return;
+
+    if (_sessionLastNotifSeen.containsKey(phone)) {
+      if (mounted) {
+        setState(() => _lastNotifSeenAt = _sessionLastNotifSeen[phone]);
+      }
+      return;
+    }
+
+    try {
+      final doc = await FirebaseFirestore.instance
+          .collection('Users')
+          .doc(phone)
+          .get()
+          .timeout(const Duration(seconds: 5));
+      if (doc.exists && doc.data() != null) {
+        final raw = doc.data()!['lastNotifSeenAt'];
+        DateTime? parsed;
+        if (raw is Timestamp) {
+          parsed = raw.toDate();
+        } else if (raw is String && raw.isNotEmpty) {
+          parsed = DateTime.tryParse(raw);
+        }
+        if (parsed != null) {
+          _sessionLastNotifSeen[phone] = parsed;
+          if (mounted) {
+            setState(() => _lastNotifSeenAt = parsed);
+          }
+        }
+      }
+    } catch (_) {}
+  }
+
+  Future<void> _markNotificationsRead() async {
+    final phone = AuthService.currentUser?.phone.trim() ?? '';
+    final now = DateTime.now();
+    if (phone.isNotEmpty) {
+      _sessionLastNotifSeen[phone] = now;
+    }
+    if (mounted) {
+      setState(() => _lastNotifSeenAt = now);
+    }
+    if (phone.isNotEmpty) {
+      try {
+        await FirebaseFirestore.instance.collection('Users').doc(phone).set(
+          {'lastNotifSeenAt': now.toIso8601String()},
+          SetOptions(merge: true),
+        );
+      } catch (_) {}
+    }
+  }
+
+  bool _isBookingUnread(BookingModel b) {
+    if (_lastNotifSeenAt == null) {
+      return b.isConfirmed;
+    }
+    return b.bookingDate.isAfter(_lastNotifSeenAt!);
+  }
+
+  void _showNotificationsPanel(List<BookingModel> bookings) {
+    final unreadSnapshot = bookings.where(_isBookingUnread).map((b) => b.id).toSet();
+
+    showDialog(
+      context: context,
+      builder: (dialogCtx) {
+        return Align(
+          alignment: Alignment.topRight,
+          child: Padding(
+            padding: const EdgeInsets.only(top: 64, right: 14, left: 14),
+            child: Material(
+              color: Colors.white,
+              elevation: 12,
+              borderRadius: BorderRadius.circular(20),
+              clipBehavior: Clip.antiAlias,
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 420, maxHeight: 520),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    // Header
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+                      decoration: const BoxDecoration(
+                        gradient: LinearGradient(
+                          colors: [Color(0xFF1B5E20), Color(0xFF2E7D32)],
+                        ),
+                      ),
+                      child: Row(
+                        children: [
+                          const Icon(Icons.notifications_active_rounded, color: Color(0xFFF9A825), size: 22),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                const Text(
+                                  'Booking Notifications',
+                                  style: TextStyle(
+                                    color: Colors.white,
+                                    fontSize: 15,
+                                    fontWeight: FontWeight.w900,
+                                  ),
+                                ),
+                                Text(
+                                  unreadSnapshot.isEmpty
+                                      ? '${bookings.length} total booking(s)'
+                                      : '${unreadSnapshot.length} new farmer booking(s)',
+                                  style: const TextStyle(color: Colors.white70, fontSize: 11),
+                                ),
+                              ],
+                            ),
+                          ),
+                          if (unreadSnapshot.isNotEmpty)
+                            TextButton(
+                              onPressed: () {
+                                _markNotificationsRead();
+                                Navigator.pop(dialogCtx);
+                              },
+                              style: TextButton.styleFrom(
+                                foregroundColor: const Color(0xFFF9A825),
+                                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                                minimumSize: Size.zero,
+                              ),
+                              child: const Text(
+                                'Mark read',
+                                style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold),
+                              ),
+                            ),
+                          IconButton(
+                            icon: const Icon(Icons.close, color: Colors.white, size: 20),
+                            padding: EdgeInsets.zero,
+                            constraints: const BoxConstraints(),
+                            onPressed: () => Navigator.pop(dialogCtx),
+                          ),
+                        ],
+                      ),
+                    ),
+
+                    // Body
+                    if (bookings.isEmpty)
+                      Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 36),
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Container(
+                              padding: const EdgeInsets.all(14),
+                              decoration: const BoxDecoration(
+                                color: Color(0xFFE8F5E9),
+                                shape: BoxShape.circle,
+                              ),
+                              child: const Icon(Icons.notifications_none_rounded, size: 34, color: Color(0xFF1B5E20)),
+                            ),
+                            const SizedBox(height: 12),
+                            const Text(
+                              'No Farmer Bookings Yet',
+                              style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold, color: Colors.black87),
+                            ),
+                            const SizedBox(height: 4),
+                            Text(
+                              'Whenever a farmer books your machinery, the alert will appear right here.',
+                              textAlign: TextAlign.center,
+                              style: TextStyle(fontSize: 12, color: Colors.grey[600]),
+                            ),
+                          ],
+                        ),
+                      )
+                    else
+                      Flexible(
+                        child: ListView.separated(
+                          shrinkWrap: true,
+                          padding: const EdgeInsets.all(12),
+                          itemCount: bookings.length,
+                          separatorBuilder: (_, __) => const SizedBox(height: 8),
+                          itemBuilder: (_, index) {
+                            final b = bookings[index];
+                            final isUnread = unreadSnapshot.contains(b.id);
+                            final dateStr = DateFormat('dd MMM, hh:mm a').format(b.bookingDate);
+                            final statusColor = b.isConfirmed
+                                ? const Color(0xFF2E7D32)
+                                : (b.isCompleted ? Colors.blueGrey : Colors.red[700]!);
+
+                            return InkWell(
+                              onTap: () {
+                                Navigator.pop(dialogCtx);
+                                _markNotificationsRead();
+                                setState(() => _currentIndex = 2);
+                              },
+                              borderRadius: BorderRadius.circular(14),
+                              child: Container(
+                                padding: const EdgeInsets.all(12),
+                                decoration: BoxDecoration(
+                                  color: isUnread ? const Color(0xFFF1F8E9) : const Color(0xFFFAFAFA),
+                                  borderRadius: BorderRadius.circular(14),
+                                  border: Border.all(
+                                    color: isUnread ? const Color(0xFF66BB6A) : Colors.grey[200]!,
+                                    width: isUnread ? 1.4 : 1,
+                                  ),
+                                ),
+                                child: Row(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    ClipRRect(
+                                      borderRadius: BorderRadius.circular(10),
+                                      child: SizedBox(
+                                        width: 52,
+                                        height: 52,
+                                        child: Image.network(
+                                          b.equipmentImage,
+                                          fit: BoxFit.cover,
+                                          errorBuilder: (_, __, ___) => Container(
+                                            color: const Color(0xFFE8F5E9),
+                                            child: const Icon(Icons.agriculture, color: Color(0xFF1B5E20), size: 24),
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                    const SizedBox(width: 10),
+                                    Expanded(
+                                      child: Column(
+                                        crossAxisAlignment: CrossAxisAlignment.start,
+                                        children: [
+                                          Row(
+                                            children: [
+                                              Expanded(
+                                                child: Text(
+                                                  b.equipmentName,
+                                                  style: const TextStyle(
+                                                    fontSize: 13.5,
+                                                    fontWeight: FontWeight.w800,
+                                                    color: Color(0xFF1B5E20),
+                                                  ),
+                                                  maxLines: 1,
+                                                  overflow: TextOverflow.ellipsis,
+                                                ),
+                                              ),
+                                              if (isUnread)
+                                                Container(
+                                                  padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                                                  decoration: BoxDecoration(
+                                                    color: Colors.red[600],
+                                                    borderRadius: BorderRadius.circular(8),
+                                                  ),
+                                                  child: const Text(
+                                                    'NEW',
+                                                    style: TextStyle(
+                                                      color: Colors.white,
+                                                      fontSize: 9,
+                                                      fontWeight: FontWeight.w900,
+                                                    ),
+                                                  ),
+                                                ),
+                                            ],
+                                          ),
+                                          const SizedBox(height: 3),
+                                          Text(
+                                            'Booked by ${b.farmerName} (+91 ${SmsService.cleanPhone(b.smsAlertPhone.isNotEmpty ? b.smsAlertPhone : b.farmerPhone)})',
+                                            style: const TextStyle(
+                                              fontSize: 12,
+                                              fontWeight: FontWeight.w600,
+                                              color: Colors.black87,
+                                            ),
+                                          ),
+                                          const SizedBox(height: 3),
+                                          Text(
+                                            '${b.days} ${b.days == 1 ? "Day" : "Days"} • Cash ₹${b.totalAmount.toStringAsFixed(0)} • ${b.needDriver ? "Driver" : "Self"}',
+                                            style: TextStyle(fontSize: 11, color: Colors.grey[700]),
+                                          ),
+                                          const SizedBox(height: 4),
+                                          Row(
+                                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                                            children: [
+                                              Text(
+                                                b.status,
+                                                style: TextStyle(
+                                                  fontSize: 10.5,
+                                                  fontWeight: FontWeight.bold,
+                                                  color: statusColor,
+                                                ),
+                                              ),
+                                              Text(
+                                                dateStr,
+                                                style: TextStyle(fontSize: 10.5, color: Colors.grey[500]),
+                                              ),
+                                            ],
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            );
+                          },
+                        ),
+                      ),
+                    if (bookings.isNotEmpty)
+                      Container(
+                        width: double.infinity,
+                        padding: const EdgeInsets.fromLTRB(12, 6, 12, 12),
+                        decoration: BoxDecoration(
+                          border: Border(top: BorderSide(color: Colors.grey[200]!)),
+                        ),
+                        child: ElevatedButton.icon(
+                          onPressed: () {
+                            Navigator.pop(dialogCtx);
+                            _markNotificationsRead();
+                            setState(() => _currentIndex = 2);
+                          },
+                          style: ElevatedButton.styleFrom(
+                            backgroundColor: const Color(0xFF1B5E20),
+                            foregroundColor: Colors.white,
+                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                          ),
+                          icon: const Icon(Icons.assignment_outlined, size: 16),
+                          label: const Text('Open Rental Requests', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12.5)),
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        );
+      },
+    ).then((_) {
+      if (unreadSnapshot.isNotEmpty) {
+        _markNotificationsRead();
+      }
+    });
   }
 
   Future<void> _autoStartRelayIfPermitted() async {
@@ -394,6 +734,57 @@ class _OwnerDashboardState extends State<OwnerDashboard> {
                 style: TextStyle(fontSize: 12, fontWeight: FontWeight.w900),
               ),
             ),
+          ),
+          // Top-Right Owner Booking Notification Icon
+          StreamBuilder<List<BookingModel>>(
+            stream: AuthService.currentUser != null
+                ? _firestoreService.getOwnerBookingsStream(AuthService.currentUser!.phone)
+                : const Stream.empty(),
+            builder: (context, snapshot) {
+              final bookings = snapshot.data ?? [];
+              final unreadCount = bookings.where(_isBookingUnread).length;
+
+              return IconButton(
+                tooltip: 'Booking Notifications',
+                onPressed: () => _showNotificationsPanel(bookings),
+                icon: Stack(
+                  clipBehavior: Clip.none,
+                  children: [
+                    Icon(
+                      unreadCount > 0
+                          ? Icons.notifications_active_rounded
+                          : Icons.notifications_outlined,
+                      size: 25,
+                      color: unreadCount > 0 ? const Color(0xFFF9A825) : Colors.white,
+                    ),
+                    if (unreadCount > 0)
+                      Positioned(
+                        right: -5,
+                        top: -4,
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
+                          constraints: const BoxConstraints(minWidth: 18, minHeight: 18),
+                          decoration: BoxDecoration(
+                            color: Colors.red[600],
+                            borderRadius: BorderRadius.circular(10),
+                            border: Border.all(color: const Color(0xFF1B5E20), width: 1.5),
+                          ),
+                          child: Center(
+                            child: Text(
+                              unreadCount > 9 ? '9+' : '$unreadCount',
+                              style: const TextStyle(
+                                color: Colors.white,
+                                fontSize: 10,
+                                fontWeight: FontWeight.w900,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
+              );
+            },
           ),
           IconButton(
             icon: const Icon(Icons.logout, size: 22),

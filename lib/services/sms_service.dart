@@ -104,39 +104,7 @@ class SmsService {
     return '';
   }
 
-  static List<String> get _localBridgeBaseUrls {
-    if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) {
-      return const ['http://10.0.2.2:3005', 'http://localhost:3005'];
-    }
-    return const ['http://localhost:3005'];
-  }
-
-  /// Check whether the free local WhatsApp Bridge (whatsapp_bridge/server.js) is running & linked
-  static Future<Map<String, dynamic>> checkLocalBridgeStatus() async {
-    for (final baseUrl in _localBridgeBaseUrls) {
-      try {
-        final res = await http
-            .get(Uri.parse('$baseUrl/health'))
-            .timeout(const Duration(seconds: 2));
-        if (res.statusCode == 200) {
-          final data = jsonDecode(res.body) as Map<String, dynamic>;
-          return {
-            'running': true,
-            'connected': data['connected'] == true,
-            'connectedPhone': (data['connectedPhone'] ?? '').toString(),
-            'status': (data['status'] ?? '').toString(),
-            'baseUrl': baseUrl,
-          };
-        }
-      } catch (_) {}
-    }
-    return {'running': false, 'connected': false};
-  }
-
-  /// Send WhatsApp message SILENTLY in background (no browser tabs, no WhatsApp UI popup)
-  /// 0. Local Free WhatsApp Bridge (whatsapp_bridge/server.js on localhost:3005) — instant, 0 fees!
-  /// 1. Meta WhatsApp Cloud API (if configured)
-  /// 2. CallMeBot Free WhatsApp API (if API key saved)
+  /// Send WhatsApp message SILENTLY in background (if Meta Cloud API or CallMeBot key is configured)
   static Future<Map<String, dynamic>> sendSilentOwnerWhatsApp({
     required String ownerPhone,
     required String message,
@@ -147,29 +115,7 @@ class SmsService {
       return {'success': false, 'error': 'Invalid 10-digit owner phone number'};
     }
 
-    // 0. Try Local Free WhatsApp Bridge (instant, reliable, works offline from third-party bots)
-    for (final baseUrl in _localBridgeBaseUrls) {
-      try {
-        final res = await http
-            .post(
-              Uri.parse('$baseUrl/send-whatsapp'),
-              headers: {'Content-Type': 'application/json'},
-              body: jsonEncode({
-                'phone': clean,
-                'message': message,
-              }),
-            )
-            .timeout(const Duration(seconds: 4));
-        if (res.statusCode == 200) {
-          final data = jsonDecode(res.body) as Map<String, dynamic>;
-          if (data['success'] == true) {
-            return {'success': true, 'method': 'WhatsApp Instant Bridge (Free Auto)'};
-          }
-        }
-      } catch (_) {}
-    }
-
-    // 1. Try Meta WhatsApp Cloud API if configured (supports CORS on Web + Mobile)
+    // 1. Try Meta WhatsApp Cloud API if configured
     if (metaPhoneNumberId.isNotEmpty && metaAccessToken.isNotEmpty) {
       try {
         final res = await http.post(
@@ -191,7 +137,7 @@ class SmsService {
       } catch (_) {}
     }
 
-    // 2. Try CallMeBot Free WhatsApp API (completely free, silent background GET)
+    // 2. Try CallMeBot Free WhatsApp API (only if API key saved)
     final apiKey = (overrideApiKey != null && overrideApiKey.trim().isNotEmpty)
         ? overrideApiKey.trim()
         : await getOwnerWhatsAppKey(clean);
@@ -199,7 +145,7 @@ class SmsService {
     if (apiKey.isEmpty) {
       return {
         'success': false,
-        'error': 'Run Start WhatsApp Bridge.bat (localhost:3005) & scan QR once, or save CallMeBot key.',
+        'error': 'Owner Portal notification bell active',
       };
     }
 
