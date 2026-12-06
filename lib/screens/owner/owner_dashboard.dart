@@ -582,6 +582,15 @@ class _OwnerDashboardState extends State<OwnerDashboard> {
     }
   }
 
+  void _openEditEquipment(EquipmentModel eq) {
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => AddEquipmentScreen(equipmentToEdit: eq),
+      ),
+    );
+  }
+
   Future<void> _handleDeleteEquipment(EquipmentModel eq) async {
     final confirm = await showDialog<bool>(
       context: context,
@@ -1119,7 +1128,8 @@ class _OwnerDashboardState extends State<OwnerDashboard> {
                         return EquipmentCard(
                           equipment: eq,
                           isOwnerView: true,
-                          onTap: () {},
+                          onTap: () => _openEditEquipment(eq),
+                          onEdit: () => _openEditEquipment(eq),
                           onToggleAvailability: (val) => _handleToggleAvailability(eq, val),
                           onDelete: () => _handleDeleteEquipment(eq),
                         );

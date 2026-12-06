@@ -113,6 +113,41 @@ class FirestoreService {
     }
   }
 
+  /// Update an existing equipment listing (price, photo, specs, location, etc.)
+  Future<void> updateEquipment(
+    EquipmentModel equipment, {
+    required String ownerPhone,
+  }) async {
+    try {
+      final cleanedOwnerPhone = ownerPhone.trim();
+      final docRef = _equipmentCol.doc(equipment.id);
+      final docSnap = await docRef.get().timeout(const Duration(seconds: 10));
+      if (!docSnap.exists) {
+        throw 'Equipment record not found.';
+      }
+      final data = docSnap.data() as Map<String, dynamic>? ?? {};
+      final docOwnerPhone = (data['ownerPhone'] ?? '').toString().trim();
+      if (docOwnerPhone != cleanedOwnerPhone) {
+        throw 'Unauthorized: Only the owner who added this equipment can edit it.';
+      }
+      await docRef.update({
+        'name': equipment.name,
+        'type': equipment.type,
+        'pricePerDay': equipment.pricePerDay,
+        'description': equipment.description,
+        'imageUrl': equipment.imageUrl,
+        'location': equipment.location,
+        'latitude': equipment.latitude,
+        'longitude': equipment.longitude,
+        'powerHp': equipment.powerHp,
+        'fuelType': equipment.fuelType,
+      }).timeout(const Duration(seconds: 12));
+    } catch (e) {
+      if (e is String) rethrow;
+      throw 'Failed to update equipment: $e';
+    }
+  }
+
   /// Update equipment availability toggle (only allowed for the real owner)
   Future<void> updateEquipmentAvailability(
     String equipmentId,

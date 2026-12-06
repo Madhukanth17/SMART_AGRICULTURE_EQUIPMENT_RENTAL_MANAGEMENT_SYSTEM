@@ -11,10 +11,12 @@ import '../../services/location_service.dart';
 
 class AddEquipmentScreen extends StatefulWidget {
   final VoidCallback? onEquipmentAdded;
+  final EquipmentModel? equipmentToEdit;
 
   const AddEquipmentScreen({
     Key? key,
     this.onEquipmentAdded,
+    this.equipmentToEdit,
   }) : super(key: key);
 
   @override
@@ -40,6 +42,7 @@ class _AddEquipmentScreenState extends State<AddEquipmentScreen> {
   String _selectedType = _selectableCategories.first;
   File? _pickedImageFile;
   Uint8List? _pickedImageBytes;
+  String? _existingImageUrl;
   bool _useDefaultPhoto = true;
   bool _useGpsLocation = true;
   bool _isFetchingLocation = false;
@@ -49,10 +52,37 @@ class _AddEquipmentScreenState extends State<AddEquipmentScreen> {
   double? _latitude;
   double? _longitude;
 
+  bool get _isEditMode => widget.equipmentToEdit != null;
+
   @override
   void initState() {
     super.initState();
-    _fetchGpsLocation();
+    final eq = widget.equipmentToEdit;
+    if (eq != null) {
+      _selectedType = _selectableCategories.contains(eq.type)
+          ? eq.type
+          : _selectableCategories.first;
+      _nameController.text = eq.name;
+      _priceController.text = eq.pricePerDay % 1 == 0
+          ? eq.pricePerDay.toStringAsFixed(0)
+          : eq.pricePerDay.toStringAsFixed(2);
+      _hpController.text = eq.powerHp;
+      _fuelController.text = eq.fuelType;
+      _descriptionController.text = eq.description;
+      _existingImageUrl = eq.imageUrl;
+      _useDefaultPhoto = eq.imageUrl.trim().isEmpty;
+      _latitude = eq.latitude;
+      _longitude = eq.longitude;
+      if (eq.location.trim().isNotEmpty) {
+        _useGpsLocation = false;
+        _manualAddressController.text = eq.location;
+        _gpsCoordinates = eq.location;
+      } else {
+        _fetchGpsLocation();
+      }
+    } else {
+      _fetchGpsLocation();
+    }
   }
 
   @override
@@ -124,7 +154,14 @@ class _AddEquipmentScreenState extends State<AddEquipmentScreen> {
   }
 
   Future<String> _uploadImageIfNeeded() async {
-    if (_useDefaultPhoto || (_pickedImageBytes == null && _pickedImageFile == null)) {
+    if (_useDefaultPhoto) {
+      return EquipmentModel.getDefaultImage(_selectedType);
+    }
+
+    if (_pickedImageBytes == null && _pickedImageFile == null) {
+      if (_existingImageUrl != null && _existingImageUrl!.isNotEmpty) {
+        return _existingImageUrl!;
+      }
       return EquipmentModel.getDefaultImage(_selectedType);
     }
 
@@ -142,12 +179,12 @@ class _AddEquipmentScreenState extends State<AddEquipmentScreen> {
         final uploadTask = await storageRef.putFile(_pickedImageFile!);
         return await uploadTask.ref.getDownloadURL();
       }
-      return EquipmentModel.getDefaultImage(_selectedType);
+      return _existingImageUrl ?? EquipmentModel.getDefaultImage(_selectedType);
     } catch (e) {
       if (_pickedImageBytes != null) {
         return 'data:image/jpeg;base64,${base64Encode(_pickedImageBytes!)}';
       }
-      return EquipmentModel.getDefaultImage(_selectedType);
+      return _existingImageUrl ?? EquipmentModel.getDefaultImage(_selectedType);
     }
   }
 
@@ -202,6 +239,36 @@ class _AddEquipmentScreenState extends State<AddEquipmentScreen> {
 
       final cleanedPrice = _priceController.text.replaceAll(RegExp(r'[^0-9.]'), '');
       final parsedPrice = double.tryParse(cleanedPrice) ?? 0;
+
+      if (_isEditMode) {
+        final updatedEquipment = widget.equipmentToEdit!.copyWith(
+          name: _nameController.text.trim(),
+          type: _selectedType,
+          pricePerDay: parsedPrice,
+          description: _descriptionController.text.trim(),
+          imageUrl: imageUrl,
+          location: finalLocation,
+          latitude: _latitude,
+          longitude: _longitude,
+          powerHp: _hpController.text.trim().isNotEmpty ? _hpController.text.trim() : '45 HP',
+          fuelType: _fuelController.text.trim().isNotEmpty ? _fuelController.text.trim() : 'Diesel',
+        );
+
+        await _firestoreService.updateEquipment(
+          updatedEquipment,
+          ownerPhone: owner.phone,
+        );
+
+        if (!mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Equipment details updated successfully!'),
+            backgroundColor: Color(0xFF2E7D32),
+          ),
+        );
+        Navigator.pop(context, true);
+        return;
+      }
 
       final newEquipment = EquipmentModel(
         id: '',
@@ -284,7 +351,7 @@ class _AddEquipmentScreenState extends State<AddEquipmentScreen> {
   Widget build(BuildContext context) {
     final catColor = _getCategoryColor(_selectedType);
 
-    return LayoutBuilder(
+    final bodyContent = LayoutBuilder(
       builder: (context, constraints) {
         final isWide = constraints.maxWidth >= 820;
         return Center(
@@ -319,23 +386,29 @@ class _AddEquipmentScreenState extends State<AddEquipmentScreen> {
                               color: Colors.white.withValues(alpha: 0.18),
                               shape: BoxShape.circle,
                             ),
-                            child: const Icon(Icons.agriculture_rounded, color: Colors.white, size: 22),
+                            child: Icon(
+                              _isEditMode ? Icons.edit_note_rounded : Icons.agriculture_rounded,
+                              color: Colors.white,
+                              size: 22,
+                            ),
                           ),
                           const SizedBox(width: 12),
                           Expanded(
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
-                                const Text(
-                                  'List Farm Equipment',
-                                  style: TextStyle(
+                                Text(
+                                  _isEditMode ? 'Edit Farm Equipment' : 'List Farm Equipment',
+                                  style: const TextStyle(
                                     fontSize: 15.5,
                                     fontWeight: FontWeight.w900,
                                     color: Colors.white,
                                   ),
                                 ),
                                 Text(
-                                  'Rent your machinery directly to local farmers',
+                                  _isEditMode
+                                      ? 'Update rent price, photo, specifications or location'
+                                      : 'Rent your machinery directly to local farmers',
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
                                   style: TextStyle(
@@ -374,6 +447,24 @@ class _AddEquipmentScreenState extends State<AddEquipmentScreen> {
         );
       },
     );
+
+    if (_isEditMode) {
+      return Scaffold(
+        backgroundColor: const Color(0xFFF7F9F6),
+        appBar: AppBar(
+          title: Text(
+            'Edit: ${widget.equipmentToEdit!.name}',
+            style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 17),
+          ),
+          backgroundColor: const Color(0xFF1B5E20),
+          foregroundColor: Colors.white,
+          elevation: 0,
+        ),
+        body: bodyContent,
+      );
+    }
+
+    return bodyContent;
   }
 
   InputDecoration _denseFieldDecoration({
@@ -589,7 +680,9 @@ class _AddEquipmentScreenState extends State<AddEquipmentScreen> {
                         child: _pickedImageBytes != null
                             ? Image.memory(_pickedImageBytes!, fit: BoxFit.cover)
                             : Image.network(
-                                EquipmentModel.getDefaultImage(_selectedType),
+                                (!_useDefaultPhoto && _existingImageUrl != null && _existingImageUrl!.isNotEmpty)
+                                    ? _existingImageUrl!
+                                    : EquipmentModel.getDefaultImage(_selectedType),
                                 fit: BoxFit.cover,
                                 errorBuilder: (_, __, ___) => const Icon(
                                   Icons.agriculture,
@@ -753,9 +846,11 @@ class _AddEquipmentScreenState extends State<AddEquipmentScreen> {
                     height: 18,
                     child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2),
                   )
-                : const Icon(Icons.add_task, size: 18),
+                : Icon(_isEditMode ? Icons.save_rounded : Icons.add_task, size: 18),
             label: Text(
-              _isSaving ? 'Listing Equipment...' : 'Publish Equipment to Rentals',
+              _isSaving
+                  ? (_isEditMode ? 'Saving Changes...' : 'Listing Equipment...')
+                  : (_isEditMode ? 'Save Equipment Changes' : 'Publish Equipment to Rentals'),
               style: const TextStyle(fontSize: 14, fontWeight: FontWeight.bold),
             ),
           ),

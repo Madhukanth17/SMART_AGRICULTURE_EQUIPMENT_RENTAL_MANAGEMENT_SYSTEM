@@ -8,6 +8,7 @@ class EquipmentCard extends StatelessWidget {
   final double? distanceInKm;
   final bool isOwnerView;
   final Function(bool)? onToggleAvailability;
+  final VoidCallback? onEdit;
   final VoidCallback? onDelete;
 
   const EquipmentCard({
@@ -18,6 +19,7 @@ class EquipmentCard extends StatelessWidget {
     this.distanceInKm,
     this.isOwnerView = false,
     this.onToggleAvailability,
+    this.onEdit,
     this.onDelete,
   }) : super(key: key);
 
@@ -287,7 +289,7 @@ class EquipmentCard extends StatelessWidget {
                           ),
                           const SizedBox(height: 4),
 
-                          // Specs chips (Power & Fuel)
+                          // Specs chips (Power, Fuel & Owner Price preview)
                           Row(
                             children: [
                               Container(
@@ -329,6 +331,17 @@ class EquipmentCard extends StatelessWidget {
                                   ),
                                 ),
                               ),
+                              if (isOwnerView) ...[
+                                const Spacer(),
+                                Text(
+                                  '₹${equipment.pricePerDay.toStringAsFixed(0)}/d',
+                                  style: const TextStyle(
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w900,
+                                    color: Color(0xFF1B5E20),
+                                  ),
+                                ),
+                              ],
                             ],
                           ),
                         ],
@@ -404,13 +417,50 @@ class EquipmentCard extends StatelessWidget {
                                 ),
                               ],
                             ),
-                            if (onDelete != null)
-                              IconButton(
-                                icon: const Icon(Icons.delete_outline, size: 18, color: Colors.red),
-                                padding: EdgeInsets.zero,
-                                constraints: const BoxConstraints(),
-                                onPressed: onDelete,
-                              ),
+                            Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                if (onEdit != null)
+                                  InkWell(
+                                    onTap: onEdit,
+                                    borderRadius: BorderRadius.circular(8),
+                                    child: Container(
+                                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                                      decoration: BoxDecoration(
+                                        color: const Color(0xFFE8F5E9),
+                                        borderRadius: BorderRadius.circular(8),
+                                        border: Border.all(
+                                          color: const Color(0xFF2E7D32).withValues(alpha: 0.35),
+                                        ),
+                                      ),
+                                      child: const Row(
+                                        mainAxisSize: MainAxisSize.min,
+                                        children: [
+                                          Icon(Icons.edit_outlined, size: 13, color: Color(0xFF1B5E20)),
+                                          SizedBox(width: 3),
+                                          Text(
+                                            'Edit',
+                                            style: TextStyle(
+                                              fontSize: 10.5,
+                                              fontWeight: FontWeight.bold,
+                                              color: Color(0xFF1B5E20),
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                  ),
+                                if (onEdit != null && onDelete != null) const SizedBox(width: 8),
+                                if (onDelete != null)
+                                  IconButton(
+                                    icon: const Icon(Icons.delete_outline, size: 18, color: Colors.red),
+                                    tooltip: 'Delete',
+                                    padding: EdgeInsets.zero,
+                                    constraints: const BoxConstraints(),
+                                    onPressed: onDelete,
+                                  ),
+                              ],
+                            ),
                           ],
                         ),
                     ],
