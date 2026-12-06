@@ -38,27 +38,6 @@ class _OwnerBookingsScreenState extends State<OwnerBookingsScreen> {
               'Cash to Collect: ₹${booking.totalAmount.toStringAsFixed(0)}',
               style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 18, color: Color(0xFF1B5E20)),
             ),
-            const SizedBox(height: 10),
-            Container(
-              padding: const EdgeInsets.all(10),
-              decoration: BoxDecoration(
-                color: const Color(0xFFFFF8E1),
-                borderRadius: BorderRadius.circular(10),
-                border: Border.all(color: const Color(0xFFF9A825).withOpacity(0.5)),
-              ),
-              child: const Row(
-                children: [
-                  Icon(Icons.info_outline, size: 16, color: Color(0xFFF57F17)),
-                  SizedBox(width: 8),
-                  Expanded(
-                    child: Text(
-                      'Pay cash before taking machinery. Please verify cash payment has been collected in full before closing.',
-                      style: TextStyle(fontSize: 11.5, color: Colors.black87),
-                    ),
-                  ),
-                ],
-              ),
-            ),
           ],
         ),
         actions: [
@@ -338,8 +317,8 @@ class _OwnerBookingsScreenState extends State<OwnerBookingsScreen> {
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
                                 const Text(
-                                  'Pay cash before taking machinery',
-                                  style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: Color(0xFFF57F17)),
+                                  'Cash Amount',
+                                  style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: Colors.black54),
                                 ),
                                 Text(
                                   '₹${b.totalAmount.toStringAsFixed(0)}',

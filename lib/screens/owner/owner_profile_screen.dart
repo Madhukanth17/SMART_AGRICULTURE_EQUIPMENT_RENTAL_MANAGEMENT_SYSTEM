@@ -771,8 +771,6 @@ class _OwnerProfileScreenState extends State<OwnerProfileScreen> {
                             const Divider(height: 18),
                             _buildInfoRow(Icons.airline_seat_recline_normal, 'Drivers / Operators', 'Available on request (+₹400/day)'),
                             const Divider(height: 18),
-                            _buildInfoRow(Icons.payments_outlined, 'Payment Term', 'Pay cash before taking machinery'),
-                            const Divider(height: 18),
                             _buildInfoRow(Icons.build_circle, 'Maintenance Check', 'All machinery serviced monthly'),
                           ],
                         ),

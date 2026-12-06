@@ -335,7 +335,7 @@ class _AddEquipmentScreenState extends State<AddEquipmentScreen> {
                                   ),
                                 ),
                                 Text(
-                                  'Rent your machinery to local farmers • Pay cash before taking machinery',
+                                  'Rent your machinery directly to local farmers',
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
                                   style: TextStyle(
@@ -732,29 +732,6 @@ class _AddEquipmentScreenState extends State<AddEquipmentScreen> {
                   ),
               ],
             ),
-          ),
-        ),
-        const SizedBox(height: 10),
-
-        // Compact Cash Payment Strip
-        Container(
-          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-          decoration: BoxDecoration(
-            color: const Color(0xFFFFF8E1),
-            borderRadius: BorderRadius.circular(10),
-            border: Border.all(color: const Color(0xFFF9A825).withValues(alpha: 0.45)),
-          ),
-          child: const Row(
-            children: [
-              Icon(Icons.payments_outlined, color: Color(0xFFF57F17), size: 17),
-              SizedBox(width: 8),
-              Expanded(
-                child: Text(
-                  'Payment: Pay cash before taking machinery',
-                  style: TextStyle(fontWeight: FontWeight.bold, fontSize: 11.5, color: Color(0xFFE65100)),
-                ),
-              ),
-            ],
           ),
         ),
         const SizedBox(height: 10),
