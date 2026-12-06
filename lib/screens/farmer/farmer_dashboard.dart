@@ -828,16 +828,33 @@ class _FarmerDashboardState extends State<FarmerDashboard> {
               ),
               const SizedBox(height: 10),
 
-              // Machinery preview cards
+              // Machinery preview cards (real owner-added equipment only)
               StreamBuilder<List<EquipmentModel>>(
                 stream: _firestoreService.getAvailableEquipmentStream(),
                 builder: (context, snapshot) {
-                  final list = (snapshot.hasData && snapshot.data != null && snapshot.data!.isNotEmpty)
-                      ? snapshot.data!
-                      : EquipmentModel.getDemoCatalogueNear(
-                          _currentPosition?.latitude,
-                          _currentPosition?.longitude,
-                        );
+                  if (snapshot.connectionState == ConnectionState.waiting && !snapshot.hasData) {
+                    return const Padding(
+                      padding: EdgeInsets.symmetric(vertical: 24),
+                      child: Center(child: CircularProgressIndicator(color: Color(0xFF1B5E20))),
+                    );
+                  }
+
+                  final list = snapshot.data ?? [];
+                  if (list.isEmpty) {
+                    return Card(
+                      elevation: 1,
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                      child: const Padding(
+                        padding: EdgeInsets.all(20),
+                        child: Center(
+                          child: Text(
+                            'No machinery listed by owners yet.',
+                            style: TextStyle(fontSize: 13, color: Colors.grey, fontWeight: FontWeight.w600),
+                          ),
+                        ),
+                      ),
+                    );
+                  }
 
                   final featuredList = list.take(4).toList();
 
@@ -1220,12 +1237,7 @@ class _FarmerDashboardState extends State<FarmerDashboard> {
                 );
               }
 
-              var equipmentList = (snapshot.hasData && snapshot.data != null && snapshot.data!.isNotEmpty)
-                  ? snapshot.data!
-                  : EquipmentModel.getDemoCatalogueNear(
-                      _currentPosition?.latitude,
-                      _currentPosition?.longitude,
-                    );
+              var equipmentList = snapshot.data ?? [];
 
               // Filter by category in memory (instant, zero flicker)
               if (_selectedCategory != 'All') {

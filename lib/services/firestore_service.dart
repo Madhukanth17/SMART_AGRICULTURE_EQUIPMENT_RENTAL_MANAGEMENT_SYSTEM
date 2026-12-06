@@ -30,26 +30,29 @@ class FirestoreService {
 
   // ================= EQUIPMENT ================= //
 
-  /// Stream of all equipment for the Farmer marketplace
+  static const Set<String> _fakeDemoOwnerPhones = {
+    '9876543210',
+    '9840123456',
+    '9443012345',
+  };
+
+  bool _isRealOwnerEquipment(EquipmentModel item) {
+    if (item.id.startsWith('catalog-')) return false;
+    if (item.name.trim().isEmpty) return false;
+    if (_fakeDemoOwnerPhones.contains(item.ownerPhone.trim())) return false;
+    return true;
+  }
+
+  /// Stream of ONLY real owner-added equipment for the Farmer marketplace (homepage & rentals)
   Stream<List<EquipmentModel>> getAvailableEquipmentStream({
     String? category,
     String? searchQuery,
   }) {
     return _equipmentCol.snapshots().map((snapshot) {
-      final firestoreList = snapshot.docs.map((doc) => EquipmentModel.fromDocument(doc)).toList();
-
-      // Combine with default catalog (so all machinery types are always visible)
-      final Map<String, EquipmentModel> combinedMap = {};
-
-      for (final demo in EquipmentModel.demoCatalogue) {
-        combinedMap[demo.id] = demo;
-      }
-
-      for (final item in firestoreList) {
-        combinedMap[item.id] = item;
-      }
-
-      var list = combinedMap.values.toList();
+      var list = snapshot.docs
+          .map((doc) => EquipmentModel.fromDocument(doc))
+          .where(_isRealOwnerEquipment)
+          .toList();
 
       // Filter by category if selected
       if (category != null && category.isNotEmpty && category != 'All') {
@@ -66,7 +69,7 @@ class FirestoreService {
         }).toList();
       }
 
-      // Sort: Available equipment first, then by date
+      // Sort: Available equipment first, then newest first
       list.sort((a, b) {
         if (a.isAvailable && !b.isAvailable) return -1;
         if (!a.isAvailable && b.isAvailable) return 1;
@@ -88,22 +91,11 @@ class FirestoreService {
         .where('ownerPhone', isEqualTo: cleanedOwnerPhone)
         .snapshots()
         .map((snapshot) {
-      final firestoreList =
-          snapshot.docs.map((doc) => EquipmentModel.fromDocument(doc)).toList();
+      final list = snapshot.docs
+          .map((doc) => EquipmentModel.fromDocument(doc))
+          .where((item) => _isRealOwnerEquipment(item) && item.ownerPhone.trim() == cleanedOwnerPhone)
+          .toList();
 
-      final Map<String, EquipmentModel> ownedMap = {};
-      for (final demo in EquipmentModel.demoCatalogue) {
-        if (demo.ownerPhone.trim() == cleanedOwnerPhone) {
-          ownedMap[demo.id] = demo;
-        }
-      }
-      for (final item in firestoreList) {
-        if (item.ownerPhone.trim() == cleanedOwnerPhone) {
-          ownedMap[item.id] = item;
-        }
-      }
-
-      final list = ownedMap.values.toList();
       list.sort((a, b) => b.createdAt.compareTo(a.createdAt));
       return list;
     });
@@ -132,24 +124,16 @@ class FirestoreService {
       final docRef = _equipmentCol.doc(equipmentId);
       final docSnap = await docRef.get();
       if (!docSnap.exists) {
-        final matchingDemo = EquipmentModel.demoCatalogue.where(
-          (e) => e.id == equipmentId && e.ownerPhone.trim() == cleanedOwnerPhone,
-        );
-        if (matchingDemo.isEmpty) {
-          throw 'Unauthorized: Only the owner who added this equipment can change its availability.';
-        }
-        final toSave = matchingDemo.first.copyWith(id: equipmentId, isAvailable: isAvailable);
-        await docRef.set(toSave.toMap(), SetOptions(merge: true));
-      } else {
-        final data = docSnap.data() as Map<String, dynamic>? ?? {};
-        final docOwnerPhone = (data['ownerPhone'] ?? '').toString().trim();
-        if (docOwnerPhone != cleanedOwnerPhone) {
-          throw 'Unauthorized: Only the owner who added this equipment can change its availability.';
-        }
-        await docRef.update({
-          'isAvailable': isAvailable,
-        });
+        throw 'Equipment record not found.';
       }
+      final data = docSnap.data() as Map<String, dynamic>? ?? {};
+      final docOwnerPhone = (data['ownerPhone'] ?? '').toString().trim();
+      if (docOwnerPhone != cleanedOwnerPhone) {
+        throw 'Unauthorized: Only the owner who added this equipment can change its availability.';
+      }
+      await docRef.update({
+        'isAvailable': isAvailable,
+      });
     } catch (e) {
       if (e is String) rethrow;
       throw 'Failed to update availability: $e';
