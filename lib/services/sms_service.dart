@@ -107,6 +107,17 @@ class SmsService {
     }
   }
 
+  /// Check if Android SEND_SMS permission is already granted
+  static Future<bool> hasAndroidSmsPermission() async {
+    if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) return false;
+    try {
+      final granted = await _androidSmsChannel.invokeMethod<bool>('hasSmsPermission');
+      return granted == true;
+    } catch (_) {
+      return false;
+    }
+  }
+
   /// Send SMS directly via Android SIM using SmsManager (100% Free on Android APK)
   static Future<bool> sendDirectAndroidSms(String phone, String message) async {
     if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) return false;

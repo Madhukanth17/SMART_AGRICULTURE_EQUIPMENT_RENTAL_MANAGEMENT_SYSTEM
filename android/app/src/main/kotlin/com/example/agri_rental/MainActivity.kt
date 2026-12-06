@@ -22,16 +22,22 @@ class MainActivity : FlutterActivity() {
         super.configureFlutterEngine(flutterEngine)
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, SMS_CHANNEL)
             .setMethodCallHandler { call, result ->
-                if (call.method == "sendDirectSms") {
-                    val phone = call.argument<String>("phone")?.trim().orEmpty()
-                    val message = call.argument<String>("message")?.trim().orEmpty()
-                    if (phone.isEmpty() || message.isEmpty()) {
-                        result.error("INVALID_ARGS", "Phone and message are required.", null)
-                        return@setMethodCallHandler
+                when (call.method) {
+                    "hasSmsPermission" -> {
+                        val granted = Build.VERSION.SDK_INT < Build.VERSION_CODES.M ||
+                            checkSelfPermission(Manifest.permission.SEND_SMS) == PackageManager.PERMISSION_GRANTED
+                        result.success(granted)
                     }
-                    sendSmsWithPermission(phone, message, result)
-                } else {
-                    result.notImplemented()
+                    "sendDirectSms" -> {
+                        val phone = call.argument<String>("phone")?.trim().orEmpty()
+                        val message = call.argument<String>("message")?.trim().orEmpty()
+                        if (phone.isEmpty() || message.isEmpty()) {
+                            result.error("INVALID_ARGS", "Phone and message are required.", null)
+                            return@setMethodCallHandler
+                        }
+                        sendSmsWithPermission(phone, message, result)
+                    }
+                    else -> result.notImplemented()
                 }
             }
     }

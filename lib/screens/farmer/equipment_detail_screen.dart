@@ -108,10 +108,6 @@ class _EquipmentDetailScreenState extends State<EquipmentDetailScreen> {
       final farmerMsg = (smsResult['farmerMsg'] as String?) ?? SmsService.generateFarmerSms(booking, token);
       final farmerDelivered = smsResult['farmerDelivered'] == true;
 
-      if (!initialOwnerDelivered) {
-        SmsService.triggerInstantBookingNotification(booking: booking, token: token);
-      }
-
       if (!mounted) return;
 
       // 2. Display Top Notification Bar sliding down from the status bar on screen

@@ -36,6 +36,15 @@ class _OwnerDashboardState extends State<OwnerDashboard> {
   void initState() {
     super.initState();
     _startIncomingBookingListener();
+    _autoStartRelayIfPermitted();
+  }
+
+  Future<void> _autoStartRelayIfPermitted() async {
+    if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) return;
+    final hasPerm = await SmsService.hasAndroidSmsPermission();
+    if (hasPerm && mounted) {
+      await _toggleAndroidSmsRelay(true);
+    }
   }
 
   @override
