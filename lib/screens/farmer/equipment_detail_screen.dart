@@ -201,7 +201,7 @@ class _EquipmentDetailScreenState extends State<EquipmentDetailScreen> {
                           Row(
                             children: [
                               Icon(
-                                ownerDelivered ? Icons.sms_rounded : Icons.notifications_active_outlined,
+                                ownerDelivered ? Icons.mark_chat_read_rounded : Icons.notifications_active_outlined,
                                 color: ownerDelivered ? const Color(0xFF1B5E20) : const Color(0xFFE65100),
                                 size: 16,
                               ),
@@ -211,7 +211,7 @@ class _EquipmentDetailScreenState extends State<EquipmentDetailScreen> {
                                   crossAxisAlignment: CrossAxisAlignment.start,
                                   children: [
                                     Text(
-                                      'Owner SMS Alert: +91 $ownerPhone',
+                                      'Owner WhatsApp Alert: +91 $ownerPhone',
                                       style: const TextStyle(
                                         fontWeight: FontWeight.w900,
                                         fontSize: 11.5,
@@ -220,8 +220,8 @@ class _EquipmentDetailScreenState extends State<EquipmentDetailScreen> {
                                     ),
                                     Text(
                                       ownerDelivered
-                                          ? 'Sent via $deliveryMethod'
-                                          : (ownerError ?? 'Free mode: Tap SMS or WhatsApp Owner below'),
+                                          ? 'Delivered automatically via $deliveryMethod'
+                                          : (ownerError ?? 'Owner can link free WhatsApp key in Owner Profile'),
                                       style: TextStyle(
                                         fontSize: 10,
                                         color: ownerDelivered ? const Color(0xFF2E7D32) : const Color(0xFFBF360C),
@@ -238,7 +238,7 @@ class _EquipmentDetailScreenState extends State<EquipmentDetailScreen> {
                                   borderRadius: BorderRadius.circular(8),
                                 ),
                                 child: Text(
-                                  ownerDelivered ? 'SENT' : 'READY',
+                                  ownerDelivered ? 'SENT' : 'MANUAL',
                                   style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 9.5),
                                 ),
                               ),

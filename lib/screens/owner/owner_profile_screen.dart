@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
@@ -7,6 +8,7 @@ import '../../models/booking_model.dart';
 import '../../services/auth_service.dart';
 import '../../services/firestore_service.dart';
 import '../../services/language_service.dart';
+import '../../services/sms_service.dart';
 import '../auth/login_screen.dart';
 
 class OwnerProfileScreen extends StatefulWidget {
@@ -20,6 +22,72 @@ class _OwnerProfileScreenState extends State<OwnerProfileScreen> {
   final _authService = AuthService();
   final _firestoreService = FirestoreService();
   final _imagePicker = ImagePicker();
+  final _waKeyController = TextEditingController();
+  bool _savingWaKey = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _waKeyController.text = AuthService.currentUser?.whatsappApiKey ?? '';
+  }
+
+  @override
+  void dispose() {
+    _waKeyController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _saveAndTestWhatsAppKey() async {
+    final owner = AuthService.currentUser;
+    if (owner == null) return;
+
+    final key = _waKeyController.text.trim();
+    if (key.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Please enter your CallMeBot API key first.'),
+          backgroundColor: Colors.red,
+        ),
+      );
+      return;
+    }
+
+    setState(() => _savingWaKey = true);
+    try {
+      await FirebaseFirestore.instance
+          .collection('Users')
+          .doc(owner.phone)
+          .set({'whatsappApiKey': key}, SetOptions(merge: true));
+
+      AuthService.currentUser = owner.copyWith(whatsappApiKey: key);
+
+      final testRes = await SmsService.sendSilentOwnerWhatsApp(
+        ownerPhone: owner.phone,
+        overrideApiKey: key,
+        message: 'AgriRental Connected! Instant silent WhatsApp booking alerts are now active for ${owner.fullName}.',
+      );
+
+      if (!mounted) return;
+      final ok = testRes['success'] == true;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            ok
+                ? 'Saved! Test WhatsApp alert sent silently to +91 ${owner.phone}.'
+                : 'Key saved, but test failed: ${testRes['error']}',
+          ),
+          backgroundColor: ok ? const Color(0xFF2E7D32) : Colors.orange[800],
+        ),
+      );
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Failed to save key: $e'), backgroundColor: Colors.red),
+      );
+    } finally {
+      if (mounted) setState(() => _savingWaKey = false);
+    }
+  }
 
   void _handleLogout() async {
     final shouldLogout = await showDialog<bool>(
@@ -744,6 +812,104 @@ class _OwnerProfileScreenState extends State<OwnerProfileScreen> {
                           ],
                         );
                       },
+                    ),
+                    const SizedBox(height: 20),
+
+                    // Instant Free WhatsApp Booking Alerts Setup Card
+                    const Text(
+                      'Instant WhatsApp Booking Alerts (Free)',
+                      style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800, color: Color(0xFF1B5E20)),
+                    ),
+                    const SizedBox(height: 8),
+                    Card(
+                      elevation: 1.5,
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(16),
+                        side: BorderSide(color: const Color(0xFF25D366).withValues(alpha: 0.45)),
+                      ),
+                      child: Padding(
+                        padding: const EdgeInsets.all(14),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            const Row(
+                              children: [
+                                Icon(Icons.chat_bubble_rounded, color: Color(0xFF25D366), size: 18),
+                                SizedBox(width: 8),
+                                Expanded(
+                                  child: Text(
+                                    'Receive booking details automatically on WhatsApp when a farmer books (no popups or sites opened)',
+                                    style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: Colors.black87),
+                                  ),
+                                ),
+                              ],
+                            ),
+                            const SizedBox(height: 8),
+                            Container(
+                              padding: const EdgeInsets.all(10),
+                              decoration: BoxDecoration(
+                                color: const Color(0xFFF1F8E9),
+                                borderRadius: BorderRadius.circular(10),
+                              ),
+                              child: const Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    '1-Time Free Activation (30 sec):',
+                                    style: TextStyle(fontSize: 11, fontWeight: FontWeight.w900, color: Color(0xFF1B5E20)),
+                                  ),
+                                  SizedBox(height: 3),
+                                  Text(
+                                    '1. Save +34 666 38 75 36 in your phone contacts as CallMeBot.\n'
+                                    '2. Send "I allow callmebot to send me messages" to it on WhatsApp.\n'
+                                    '3. Paste the API Key it replies with below & tap Save.',
+                                    style: TextStyle(fontSize: 11, color: Colors.black87, height: 1.35),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            const SizedBox(height: 10),
+                            Row(
+                              children: [
+                                Expanded(
+                                  child: TextField(
+                                    controller: _waKeyController,
+                                    style: const TextStyle(fontSize: 13, fontWeight: FontWeight.bold),
+                                    decoration: InputDecoration(
+                                      isDense: true,
+                                      contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                                      hintText: 'Enter CallMeBot API Key (e.g. 123456)',
+                                      hintStyle: const TextStyle(fontSize: 12),
+                                      filled: true,
+                                      fillColor: Colors.grey[50],
+                                      border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
+                                    ),
+                                  ),
+                                ),
+                                const SizedBox(width: 8),
+                                SizedBox(
+                                  height: 40,
+                                  child: ElevatedButton(
+                                    onPressed: _savingWaKey ? null : _saveAndTestWhatsAppKey,
+                                    style: ElevatedButton.styleFrom(
+                                      backgroundColor: const Color(0xFF1B5E20),
+                                      foregroundColor: Colors.white,
+                                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                                    ),
+                                    child: _savingWaKey
+                                        ? const SizedBox(
+                                            width: 16,
+                                            height: 16,
+                                            child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2),
+                                          )
+                                        : const Text('Save & Test', style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold)),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ],
+                        ),
+                      ),
                     ),
                     const SizedBox(height: 20),
 

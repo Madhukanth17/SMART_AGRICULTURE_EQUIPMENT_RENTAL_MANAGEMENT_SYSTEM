@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import 'package:http/http.dart' as http;
 import 'package:url_launcher/url_launcher.dart';
 import '../models/booking_model.dart';
+import 'web_fetch_stub.dart' if (dart.library.js_interop) 'web_fetch_web.dart';
 
 class SmsService {
   static final SmsService _instance = SmsService._internal();
@@ -18,6 +19,9 @@ class SmsService {
   static CollectionReference get _smsQueueCol =>
       FirebaseFirestore.instance.collection('SmsQueue');
 
+  static CollectionReference get _usersCol =>
+      FirebaseFirestore.instance.collection('Users');
+
   static StreamSubscription<QuerySnapshot>? _relaySubscription;
   static final Set<String> _processingQueueIds = {};
   static bool _isRelayActive = false;
@@ -27,14 +31,21 @@ class SmsService {
   static const String fast2smsApiKey =
       '233WNdZTXAbynjhTFQy4AgRApfHK3k5iFqMsjfo2Jov9QRxqscIRESpz3edAaHCV1lCiYViCa1nmlz5s';
 
-  /// Placeholder demo catalogue owner numbers that aren't real people
+  /// Optional hardcoded owner CallMeBot WhatsApp API keys: {'10digitPhone': 'callmebotApiKey'}
+  /// Owners can also save their API key directly in Owner Profile -> Instant WhatsApp Alerts.
+  static const Map<String, String> ownerWhatsAppKeys = {};
+
+  /// Optional Meta WhatsApp Cloud API credentials (if configured)
+  static const String metaPhoneNumberId = '';
+  static const String metaAccessToken = '';
+
+  /// Placeholder demo catalogue owner numbers
   static const Set<String> _demoPlaceholderPhones = {
     '9876543210',
     '9840123456',
     '9443012345',
   };
 
-  /// Optional real owner numbers to notify when demo catalogue machines are booked
   static const List<String> verifiedOwnerNumbers = [];
 
   /// Format phone to standard 10-digit Indian mobile
@@ -46,7 +57,7 @@ class SmsService {
     return digits;
   }
 
-  /// Resolve the target owner phone (maps placeholder demo numbers to verifiedOwnerNumbers if configured)
+  /// Resolve the target owner phone
   static String resolveOwnerPhone(String rawOwnerPhone) {
     final cleaned = cleanPhone(rawOwnerPhone);
     if (_demoPlaceholderPhones.contains(cleaned) && verifiedOwnerNumbers.isNotEmpty) {
@@ -55,22 +66,111 @@ class SmsService {
     return cleaned;
   }
 
-  /// Generate Farmer SMS Text
+  /// Generate Farmer SMS/WhatsApp Text
   static String generateFarmerSms(BookingModel booking, String token) {
     return 'Your booking is confirmed! AgriRental: Thanks for booking ${booking.equipmentName}! '
         'Token: #$token. Duration: ${booking.days} Day(s). Total: Rs.${booking.totalAmount.toStringAsFixed(0)}. '
         'Owner: ${resolveOwnerPhone(booking.ownerPhone)}. Pay cash before taking machinery.';
   }
 
-  /// Generate Owner SMS Text
+  /// Generate Owner WhatsApp/SMS Alert Text
   static String generateOwnerSms(BookingModel booking, String token) {
-    return 'AgriRental Alert: Your ${booking.equipmentName} has been booked! '
+    return 'AgriRental Booking Alert! Your ${booking.equipmentName} has been booked! '
         'Farmer: ${booking.farmerName} (+91 ${cleanPhone(booking.farmerPhone)}). '
         'Duration: ${booking.days} Day(s). Cash to collect: Rs.${booking.totalAmount.toStringAsFixed(0)}. '
         'Token: #$token.';
   }
 
-  /// Optional Fast2SMS HTTP attempt (silently skipped if account isn't recharged)
+  /// Lookup owner's CallMeBot WhatsApp API key from Firestore Users/{ownerPhone} or fallback map
+  static Future<String> getOwnerWhatsAppKey(String ownerPhone10) async {
+    final clean = cleanPhone(ownerPhone10);
+    if (ownerWhatsAppKeys.containsKey(clean) && ownerWhatsAppKeys[clean]!.trim().isNotEmpty) {
+      return ownerWhatsAppKeys[clean]!.trim();
+    }
+    try {
+      final doc = await _usersCol.doc(clean).get().timeout(const Duration(seconds: 5));
+      if (doc.exists && doc.data() != null) {
+        final data = doc.data() as Map<String, dynamic>;
+        final key = (data['whatsappApiKey'] ?? '').toString().trim();
+        if (key.isNotEmpty) return key;
+      }
+    } catch (_) {}
+    return '';
+  }
+
+  /// Send WhatsApp message SILENTLY in background (no browser tabs, no WhatsApp UI popup)
+  /// Supports CallMeBot Free WhatsApp API (100% free) and Meta WhatsApp Cloud API.
+  static Future<Map<String, dynamic>> sendSilentOwnerWhatsApp({
+    required String ownerPhone,
+    required String message,
+    String? overrideApiKey,
+  }) async {
+    final clean = cleanPhone(ownerPhone);
+    if (clean.length != 10) {
+      return {'success': false, 'error': 'Invalid 10-digit owner phone number'};
+    }
+
+    // 1. Try Meta WhatsApp Cloud API if configured (supports CORS on Web + Mobile)
+    if (metaPhoneNumberId.isNotEmpty && metaAccessToken.isNotEmpty) {
+      try {
+        final res = await http.post(
+          Uri.parse('https://graph.facebook.com/v21.0/$metaPhoneNumberId/messages'),
+          headers: {
+            'Authorization': 'Bearer $metaAccessToken',
+            'Content-Type': 'application/json',
+          },
+          body: jsonEncode({
+            'messaging_product': 'whatsapp',
+            'to': '91$clean',
+            'type': 'text',
+            'text': {'body': message},
+          }),
+        ).timeout(const Duration(seconds: 6));
+        if (res.statusCode >= 200 && res.statusCode < 300) {
+          return {'success': true, 'method': 'WhatsApp Cloud API (Auto)'};
+        }
+      } catch (_) {}
+    }
+
+    // 2. Try CallMeBot Free WhatsApp API (completely free, silent background GET)
+    final apiKey = (overrideApiKey != null && overrideApiKey.trim().isNotEmpty)
+        ? overrideApiKey.trim()
+        : await getOwnerWhatsAppKey(clean);
+
+    if (apiKey.isEmpty) {
+      return {
+        'success': false,
+        'error': 'Owner has not linked free WhatsApp Key in Owner Profile yet.',
+      };
+    }
+
+    final url = 'https://api.callmebot.com/whatsapp.php'
+        '?phone=91$clean'
+        '&text=${Uri.encodeComponent(message)}'
+        '&apikey=${Uri.encodeComponent(apiKey)}';
+
+    if (kIsWeb) {
+      final ok = await sendSilentNoCorsGet(url);
+      if (ok) {
+        return {'success': true, 'method': 'WhatsApp Instant Alert (Free Auto)'};
+      }
+      return {'success': false, 'error': 'Browser could not reach WhatsApp alert API.'};
+    }
+
+    try {
+      final res = await http.get(Uri.parse(url)).timeout(const Duration(seconds: 8));
+      debugPrint('💬 [CallMeBot Response ($clean)]: ${res.statusCode} ${res.body}');
+      if ((res.statusCode == 200 || res.statusCode == 201) &&
+          !res.body.toUpperCase().contains('ERROR')) {
+        return {'success': true, 'method': 'WhatsApp Instant Alert (Free Auto)'};
+      }
+      return {'success': false, 'error': 'CallMeBot returned ${res.statusCode}'};
+    } catch (e) {
+      return {'success': false, 'error': 'WhatsApp API unreachable: $e'};
+    }
+  }
+
+  /// Optional Fast2SMS HTTP attempt
   static Future<Map<String, dynamic>> _tryFast2Sms({
     required String phone10Digit,
     required String message,
@@ -144,7 +244,7 @@ class SmsService {
     return _smsQueueCol.doc(docId).snapshots();
   }
 
-  /// Start Free Android SMS Relay listener (for Android APK devices to dispatch Web bookings via SIM)
+  /// Start Free Android SMS Relay listener
   static Future<void> startAndroidSmsRelay({
     void Function(String ownerPhone, String equipmentName, bool success)? onDispatched,
   }) async {
@@ -194,7 +294,10 @@ class SmsService {
     _isRelayActive = false;
   }
 
-  /// Dispatch booking SMS — prioritizes Free Android SIM SMS / Free SMS Relay Queue + optional gateway
+  /// Dispatch booking alert to Equipment Owner FIRST:
+  /// 1. Silent background WhatsApp Alert (CallMeBot / Meta Cloud API) — ZERO popups/tabs!
+  /// 2. Android Direct SIM SMS (on Android APK)
+  /// 3. Fast2SMS (if recharged)
   static Future<Map<String, dynamic>> sendBookingSms({
     required BookingModel booking,
     required String token,
@@ -208,44 +311,46 @@ class SmsService {
     final ownerMsg = generateOwnerSms(booking, token);
 
     bool ownerDelivered = false;
-    String ownerDeliveryMethod = 'Pending Free Relay / Share';
+    String ownerDeliveryMethod = 'Pending WhatsApp Setup';
     String? ownerError;
 
-    // 1. On Android phone, send REAL free SIM SMS to Owner immediately
     if (ownerPhone.length == 10) {
-      if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) {
+      // 1. Silent Background WhatsApp Delivery (no browser sites/tabs opened!)
+      final waRes = await sendSilentOwnerWhatsApp(
+        ownerPhone: ownerPhone,
+        message: ownerMsg,
+      );
+      if (waRes['success'] == true) {
+        ownerDelivered = true;
+        ownerDeliveryMethod = (waRes['method'] as String?) ?? 'WhatsApp Instant Alert';
+      } else {
+        ownerError = waRes['error'] as String?;
+      }
+
+      // 2. On Android phone, also fall back to direct SIM SMS if WhatsApp wasn't linked
+      if (!ownerDelivered && !kIsWeb && defaultTargetPlatform == TargetPlatform.android) {
         final simSent = await sendDirectAndroidSms(ownerPhone, ownerMsg);
         if (simSent) {
           ownerDelivered = true;
           ownerDeliveryMethod = 'Android SIM SMS (Free)';
+          ownerError = null;
         }
       }
 
-      // 2. Also try Fast2SMS if account is unlocked/recharged
+      // 3. Optional Fast2SMS fallback
       if (!ownerDelivered) {
         final gwRes = await _tryFast2Sms(phone10Digit: ownerPhone, message: ownerMsg);
         if (gwRes['success'] == true) {
           ownerDelivered = true;
           ownerDeliveryMethod = 'SMS Gateway';
-        }
-      }
-
-      // Notify any extra verifiedOwnerNumbers if configured
-      for (final extra in verifiedOwnerNumbers) {
-        final cleanExtra = cleanPhone(extra);
-        if (cleanExtra.length == 10 && cleanExtra != ownerPhone) {
-          if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) {
-            await sendDirectAndroidSms(cleanExtra, ownerMsg);
-          } else {
-            await _tryFast2Sms(phone10Digit: cleanExtra, message: ownerMsg);
-          }
+          ownerError = null;
         }
       }
     } else {
       ownerError = 'Invalid owner phone number ($ownerPhone).';
     }
 
-    // 3. Log in Firestore SmsQueue (allows Android Relay device to auto-send SIM SMS for Web bookings!)
+    // Log in Firestore SmsQueue
     String? smsQueueId;
     if (ownerPhone.length == 10) {
       try {
@@ -268,16 +373,9 @@ class SmsService {
       }
     }
 
-    if (!ownerDelivered && ownerError == null) {
-      ownerError = kIsWeb
-          ? 'Free mode: Tap SMS / WhatsApp Owner below, or enable Relay on Android app.'
-          : 'Grant SMS permission or tap SMS / WhatsApp Owner below.';
-    }
-
-    // 4. Optional farmer SMS check
+    // Optional farmer receipt
     bool farmerDelivered = false;
     if (farmerPhone.length == 10 && !kIsWeb && defaultTargetPlatform == TargetPlatform.android) {
-      // Avoid double-prompting if already failed permission on owner
       if (ownerDelivered) {
         farmerDelivered = await sendDirectAndroidSms(farmerPhone, farmerMsg);
       }
@@ -300,7 +398,7 @@ class SmsService {
     };
   }
 
-  /// Launch native system SMS app with pre-filled message (Free)
+  /// Launch native system SMS app with pre-filled message
   static Future<bool> launchNativeSms(String phone, String message) async {
     final clean = cleanPhone(phone);
     final uri = Uri(
@@ -325,7 +423,7 @@ class SmsService {
     return false;
   }
 
-  /// Launch WhatsApp with pre-filled message directly to user's phone (Free)
+  /// Launch WhatsApp manually (only called when user explicitly clicks a WhatsApp button)
   static Future<bool> launchWhatsApp(String phone, String message) async {
     final clean = cleanPhone(phone);
     final encodedMsg = Uri.encodeComponent(message);
@@ -352,16 +450,10 @@ class SmsService {
     }
   }
 
-  /// Trigger native SMS app on mobile if direct SIM SMS was not already sent
   static Future<void> triggerInstantBookingNotification({
     required BookingModel booking,
     required String token,
   }) async {
-    final ownerPhone = resolveOwnerPhone(booking.ownerPhone);
-    final ownerMsg = generateOwnerSms(booking, token);
-
-    if (!kIsWeb) {
-      await launchNativeSms(ownerPhone, ownerMsg);
-    }
+    // Silent dispatch is handled inside sendBookingSms without opening external sites.
   }
 }

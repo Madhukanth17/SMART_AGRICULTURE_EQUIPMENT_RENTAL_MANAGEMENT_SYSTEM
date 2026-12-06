@@ -10,6 +10,7 @@ class UserModel {
   final String location;
   final double? latitude;
   final double? longitude;
+  final String whatsappApiKey;
 
   UserModel({
     required this.phone,
@@ -21,6 +22,7 @@ class UserModel {
     this.location = '',
     this.latitude,
     this.longitude,
+    this.whatsappApiKey = '',
   });
 
   bool get isFarmer => role == 'Farmer';
@@ -37,6 +39,7 @@ class UserModel {
       'location': location,
       if (latitude != null) 'latitude': latitude,
       if (longitude != null) 'longitude': longitude,
+      if (whatsappApiKey.isNotEmpty) 'whatsappApiKey': whatsappApiKey,
     };
   }
 
@@ -60,6 +63,7 @@ class UserModel {
       location: map['location'] ?? '',
       latitude: (map['latitude'] is num) ? (map['latitude'] as num).toDouble() : null,
       longitude: (map['longitude'] is num) ? (map['longitude'] as num).toDouble() : null,
+      whatsappApiKey: map['whatsappApiKey'] ?? '',
     );
   }
 
@@ -78,6 +82,7 @@ class UserModel {
     String? location,
     double? latitude,
     double? longitude,
+    String? whatsappApiKey,
   }) {
     return UserModel(
       phone: phone ?? this.phone,
@@ -89,6 +94,7 @@ class UserModel {
       location: location ?? this.location,
       latitude: latitude ?? this.latitude,
       longitude: longitude ?? this.longitude,
+      whatsappApiKey: whatsappApiKey ?? this.whatsappApiKey,
     );
   }
 }
