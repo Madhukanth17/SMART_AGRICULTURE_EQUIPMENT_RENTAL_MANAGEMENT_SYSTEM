@@ -45,3 +45,8 @@ local.properties
 *.keystore
 *.jks
 key.properties
+
+# Local WhatsApp Bridge runtime & session
+whatsapp_bridge/node_modules/
+whatsapp_bridge/auth_info/
+

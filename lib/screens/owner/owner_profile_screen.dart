@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:intl/intl.dart';
+import 'package:url_launcher/url_launcher.dart';
 import '../../models/booking_model.dart';
 import '../../services/auth_service.dart';
 import '../../services/firestore_service.dart';
@@ -24,12 +25,53 @@ class _OwnerProfileScreenState extends State<OwnerProfileScreen> {
   final _imagePicker = ImagePicker();
   final _waKeyController = TextEditingController();
   bool _savingWaKey = false;
+  bool _bridgeRunning = false;
+  bool _bridgeConnected = false;
+  String _bridgeConnectedPhone = '';
 
   @override
   void initState() {
     super.initState();
     _waKeyController.text = AuthService.currentUser?.whatsappApiKey ?? '';
     _loadSavedWhatsAppKey();
+    _refreshBridgeStatus();
+  }
+
+  Future<void> _refreshBridgeStatus() async {
+    final status = await SmsService.checkLocalBridgeStatus();
+    if (!mounted) return;
+    setState(() {
+      _bridgeRunning = status['running'] == true;
+      _bridgeConnected = status['connected'] == true;
+      _bridgeConnectedPhone = (status['connectedPhone'] ?? '').toString();
+    });
+  }
+
+  Future<void> _sendBridgeTestAlert() async {
+    final owner = AuthService.currentUser;
+    final phone = SmsService.cleanPhone(owner?.phone ?? SmsService.presentationOwnerPhone);
+    setState(() => _savingWaKey = true);
+    try {
+      final res = await SmsService.sendSilentOwnerWhatsApp(
+        ownerPhone: phone,
+        message: 'AgriRental Test Alert! Instant silent WhatsApp notifications are active for +91 $phone.',
+      );
+      if (!mounted) return;
+      final ok = res['success'] == true;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            ok
+                ? 'Test WhatsApp message delivered silently to +91 $phone!'
+                : '${res['error']}',
+          ),
+          backgroundColor: ok ? const Color(0xFF2E7D32) : Colors.orange[800],
+        ),
+      );
+      await _refreshBridgeStatus();
+    } finally {
+      if (mounted) setState(() => _savingWaKey = false);
+    }
   }
 
   Future<void> _loadSavedWhatsAppKey() async {
@@ -863,27 +905,81 @@ class _OwnerProfileScreenState extends State<OwnerProfileScreen> {
                             Container(
                               padding: const EdgeInsets.all(10),
                               decoration: BoxDecoration(
-                                color: const Color(0xFFF1F8E9),
+                                color: _bridgeConnected ? const Color(0xFFE8F5E9) : const Color(0xFFF1F8E9),
                                 borderRadius: BorderRadius.circular(10),
+                                border: Border.all(
+                                  color: _bridgeConnected ? const Color(0xFF81C784) : const Color(0xFFC5E1A5),
+                                ),
                               ),
-                              child: const Column(
+                              child: Column(
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
-                                  Text(
-                                    '1-Time Free Activation (30 sec):',
-                                    style: TextStyle(fontSize: 11, fontWeight: FontWeight.w900, color: Color(0xFF1B5E20)),
+                                  Row(
+                                    children: [
+                                      Icon(
+                                        _bridgeConnected ? Icons.check_circle : Icons.qr_code_2_rounded,
+                                        size: 16,
+                                        color: const Color(0xFF1B5E20),
+                                      ),
+                                      const SizedBox(width: 6),
+                                      Expanded(
+                                        child: Text(
+                                          _bridgeConnected
+                                              ? 'Instant Local WhatsApp Bridge: CONNECTED (+$_bridgeConnectedPhone)'
+                                              : (_bridgeRunning
+                                                  ? 'Bridge Running — Scan QR at http://localhost:3005'
+                                                  : 'Recommended: Local WhatsApp Bridge (100% Free & Instant)'),
+                                          style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w900, color: Color(0xFF1B5E20)),
+                                        ),
+                                      ),
+                                    ],
                                   ),
-                                  SizedBox(height: 3),
-                                  Text(
-                                    '1. Save +34 666 38 75 36 in your phone contacts as CallMeBot.\n'
-                                    '2. Send "I allow callmebot to send me messages" to it on WhatsApp.\n'
-                                    '3. Paste the API Key it replies with below & tap Save.',
+                                  const SizedBox(height: 4),
+                                  const Text(
+                                    'Run whatsapp_bridge/Start WhatsApp Bridge.bat, open http://localhost:3005, and scan the QR once with WhatsApp -> Linked Devices.',
                                     style: TextStyle(fontSize: 11, color: Colors.black87, height: 1.35),
+                                  ),
+                                  const SizedBox(height: 8),
+                                  Row(
+                                    children: [
+                                      OutlinedButton.icon(
+                                        onPressed: () {
+                                          launchUrl(Uri.parse('http://localhost:3005'), webOnlyWindowName: '_blank');
+                                        },
+                                        style: OutlinedButton.styleFrom(
+                                          foregroundColor: const Color(0xFF1B5E20),
+                                          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                                          minimumSize: Size.zero,
+                                        ),
+                                        icon: const Icon(Icons.qr_code, size: 14),
+                                        label: const Text('Open QR Page', style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold)),
+                                      ),
+                                      const SizedBox(width: 8),
+                                      ElevatedButton.icon(
+                                        onPressed: _savingWaKey ? null : _sendBridgeTestAlert,
+                                        style: ElevatedButton.styleFrom(
+                                          backgroundColor: const Color(0xFF25D366),
+                                          foregroundColor: Colors.white,
+                                          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                                          minimumSize: Size.zero,
+                                        ),
+                                        icon: const Icon(Icons.send_rounded, size: 13),
+                                        label: Text(
+                                          'Test +91 $ownerPhone',
+                                          style: const TextStyle(fontSize: 11, fontWeight: FontWeight.bold),
+                                        ),
+                                      ),
+                                    ],
                                   ),
                                 ],
                               ),
                             ),
                             const SizedBox(height: 10),
+                            const Text(
+                              'Optional Backup: CallMeBot API Key (if CallMeBot bot replies)',
+                              style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: Colors.black54),
+                            ),
+                            const SizedBox(height: 6),
                             Row(
                               children: [
                                 Expanded(
@@ -893,7 +989,7 @@ class _OwnerProfileScreenState extends State<OwnerProfileScreen> {
                                     decoration: InputDecoration(
                                       isDense: true,
                                       contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-                                      hintText: 'Enter CallMeBot API Key (e.g. 123456)',
+                                      hintText: 'Enter CallMeBot API Key (optional)',
                                       hintStyle: const TextStyle(fontSize: 12),
                                       filled: true,
                                       fillColor: Colors.grey[50],
