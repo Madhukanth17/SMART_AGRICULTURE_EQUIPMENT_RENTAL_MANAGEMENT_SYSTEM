@@ -101,8 +101,13 @@ class _OwnerDashboardState extends State<OwnerDashboard> {
   }
 
   Future<void> _handleToggleAvailability(EquipmentModel eq, bool newValue) async {
+    final ownerPhone = AuthService.currentUser?.phone ?? '';
     try {
-      await _firestoreService.updateEquipmentAvailability(eq.id, newValue);
+      await _firestoreService.updateEquipmentAvailability(
+        eq.id,
+        newValue,
+        ownerPhone: ownerPhone,
+      );
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
@@ -122,18 +127,31 @@ class _OwnerDashboardState extends State<OwnerDashboard> {
   }
 
   Future<void> _handleSetAllAvailability(List<EquipmentModel> list, bool status) async {
-    for (final eq in list) {
-      await _firestoreService.updateEquipmentAvailability(eq.id, status);
+    if (list.isEmpty) return;
+    final ownerPhone = AuthService.currentUser?.phone ?? '';
+    try {
+      for (final eq in list) {
+        await _firestoreService.updateEquipmentAvailability(
+          eq.id,
+          status,
+          ownerPhone: ownerPhone,
+        );
+      }
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(status
+              ? 'All ${list.length} equipments are now Available (Visible in Color).'
+              : 'All ${list.length} equipments are now Offline (Black & White).'),
+          backgroundColor: status ? const Color(0xFF2E7D32) : Colors.black87,
+        ),
+      );
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(e.toString()), backgroundColor: Colors.red),
+      );
     }
-    if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(status
-            ? 'All ${list.length} equipments are now Available (Visible in Color).'
-            : 'All ${list.length} equipments are now Offline (Black & White).'),
-        backgroundColor: status ? const Color(0xFF2E7D32) : Colors.black87,
-      ),
-    );
   }
 
   Future<void> _handleDeleteEquipment(EquipmentModel eq) async {
@@ -162,8 +180,9 @@ class _OwnerDashboardState extends State<OwnerDashboard> {
 
     if (confirm != true) return;
 
+    final ownerPhone = AuthService.currentUser?.phone ?? '';
     try {
-      await _firestoreService.deleteEquipment(eq.id);
+      await _firestoreService.deleteEquipment(eq.id, ownerPhone: ownerPhone);
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
@@ -341,9 +360,12 @@ class _OwnerDashboardState extends State<OwnerDashboard> {
 
   Widget _buildMyEquipmentTab() {
     final owner = AuthService.currentUser;
+    if (owner == null) {
+      return const Center(child: Text('Please login to manage your machinery.'));
+    }
 
     return StreamBuilder<List<EquipmentModel>>(
-      stream: _firestoreService.getOwnerEquipmentStream(owner?.phone ?? '9876543210'),
+      stream: _firestoreService.getOwnerEquipmentStream(owner.phone),
       builder: (context, snapshot) {
         if (snapshot.connectionState == ConnectionState.waiting) {
           return const Center(
@@ -351,10 +373,51 @@ class _OwnerDashboardState extends State<OwnerDashboard> {
           );
         }
 
-        var equipmentList = snapshot.data ?? [];
+        final equipmentList = snapshot.data ?? [];
 
         if (equipmentList.isEmpty) {
-          equipmentList = EquipmentModel.demoCatalogue;
+          return Center(
+            child: Padding(
+              padding: const EdgeInsets.all(24),
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Container(
+                    width: 72,
+                    height: 72,
+                    decoration: const BoxDecoration(
+                      color: Color(0xFFE8F5E9),
+                      shape: BoxShape.circle,
+                    ),
+                    child: const Icon(Icons.agriculture_rounded, size: 36, color: Color(0xFF1B5E20)),
+                  ),
+                  const SizedBox(height: 14),
+                  const Text(
+                    'No Machinery Listed Yet',
+                    style: TextStyle(fontSize: 17, fontWeight: FontWeight.bold, color: Color(0xFF1B5E20)),
+                  ),
+                  const SizedBox(height: 6),
+                  Text(
+                    'Only equipment added by you (${owner.fullName}) will appear here so you can manage availability.',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(fontSize: 13, color: Colors.grey[700]),
+                  ),
+                  const SizedBox(height: 16),
+                  ElevatedButton.icon(
+                    onPressed: () => setState(() => _currentIndex = 1),
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: const Color(0xFF1B5E20),
+                      foregroundColor: Colors.white,
+                      padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 10),
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                    ),
+                    icon: const Icon(Icons.add, size: 18),
+                    label: const Text('Add Your First Equipment', style: TextStyle(fontWeight: FontWeight.bold)),
+                  ),
+                ],
+              ),
+            ),
+          );
         }
 
         final activeCount = equipmentList.where((e) => e.isAvailable).length;

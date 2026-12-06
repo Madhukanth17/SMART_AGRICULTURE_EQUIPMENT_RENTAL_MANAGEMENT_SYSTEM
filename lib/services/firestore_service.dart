@@ -77,21 +77,33 @@ class FirestoreService {
     });
   }
 
-  /// Stream of equipment belonging to a specific owner
-  /// Stream of equipment belonging to a specific owner
+  /// Stream of equipment belonging strictly to the logged-in owner
   Stream<List<EquipmentModel>> getOwnerEquipmentStream(String ownerPhone) {
-    return _equipmentCol.snapshots().map((snapshot) {
-      final firestoreList = snapshot.docs.map((doc) => EquipmentModel.fromDocument(doc)).toList();
+    final cleanedOwnerPhone = ownerPhone.trim();
+    if (cleanedOwnerPhone.isEmpty) {
+      return Stream.value([]);
+    }
 
-      final Map<String, EquipmentModel> combinedMap = {};
+    return _equipmentCol
+        .where('ownerPhone', isEqualTo: cleanedOwnerPhone)
+        .snapshots()
+        .map((snapshot) {
+      final firestoreList =
+          snapshot.docs.map((doc) => EquipmentModel.fromDocument(doc)).toList();
+
+      final Map<String, EquipmentModel> ownedMap = {};
       for (final demo in EquipmentModel.demoCatalogue) {
-        combinedMap[demo.id] = demo;
+        if (demo.ownerPhone.trim() == cleanedOwnerPhone) {
+          ownedMap[demo.id] = demo;
+        }
       }
       for (final item in firestoreList) {
-        combinedMap[item.id] = item;
+        if (item.ownerPhone.trim() == cleanedOwnerPhone) {
+          ownedMap[item.id] = item;
+        }
       }
 
-      var list = combinedMap.values.toList();
+      final list = ownedMap.values.toList();
       list.sort((a, b) => b.createdAt.compareTo(a.createdAt));
       return list;
     });
@@ -109,38 +121,60 @@ class FirestoreService {
     }
   }
 
-  /// Update equipment availability toggle (Available / Unavailable)
-  Future<void> updateEquipmentAvailability(String equipmentId, bool isAvailable) async {
+  /// Update equipment availability toggle (only allowed for the real owner)
+  Future<void> updateEquipmentAvailability(
+    String equipmentId,
+    bool isAvailable, {
+    required String ownerPhone,
+  }) async {
     try {
+      final cleanedOwnerPhone = ownerPhone.trim();
       final docRef = _equipmentCol.doc(equipmentId);
       final docSnap = await docRef.get();
       if (!docSnap.exists) {
-        // If it's a catalogue item not yet in Firestore, find it and create it with the updated state
-        final demoItem = EquipmentModel.demoCatalogue.firstWhere(
-          (e) => e.id == equipmentId,
-          orElse: () => EquipmentModel.demoCatalogue.first,
+        final matchingDemo = EquipmentModel.demoCatalogue.where(
+          (e) => e.id == equipmentId && e.ownerPhone.trim() == cleanedOwnerPhone,
         );
-        final toSave = demoItem.copyWith(id: equipmentId, isAvailable: isAvailable);
+        if (matchingDemo.isEmpty) {
+          throw 'Unauthorized: Only the owner who added this equipment can change its availability.';
+        }
+        final toSave = matchingDemo.first.copyWith(id: equipmentId, isAvailable: isAvailable);
         await docRef.set(toSave.toMap(), SetOptions(merge: true));
       } else {
+        final data = docSnap.data() as Map<String, dynamic>? ?? {};
+        final docOwnerPhone = (data['ownerPhone'] ?? '').toString().trim();
+        if (docOwnerPhone != cleanedOwnerPhone) {
+          throw 'Unauthorized: Only the owner who added this equipment can change its availability.';
+        }
         await docRef.update({
           'isAvailable': isAvailable,
         });
       }
     } catch (e) {
+      if (e is String) rethrow;
       throw 'Failed to update availability: $e';
     }
   }
 
-  /// Delete equipment
-  Future<void> deleteEquipment(String equipmentId) async {
+  /// Delete equipment (only allowed for the real owner)
+  Future<void> deleteEquipment(
+    String equipmentId, {
+    required String ownerPhone,
+  }) async {
     try {
+      final cleanedOwnerPhone = ownerPhone.trim();
       final docRef = _equipmentCol.doc(equipmentId);
       final docSnap = await docRef.get();
       if (docSnap.exists) {
+        final data = docSnap.data() as Map<String, dynamic>? ?? {};
+        final docOwnerPhone = (data['ownerPhone'] ?? '').toString().trim();
+        if (docOwnerPhone != cleanedOwnerPhone) {
+          throw 'Unauthorized: Only the owner who added this equipment can delete it.';
+        }
         await docRef.delete();
       }
     } catch (e) {
+      if (e is String) rethrow;
       throw 'Failed to delete equipment: $e';
     }
   }
