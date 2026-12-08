@@ -96,10 +96,10 @@ class _AddEquipmentScreenState extends State<AddEquipmentScreen> {
     super.dispose();
   }
 
-  Future<void> _fetchGpsLocation() async {
+  Future<void> _fetchGpsLocation({bool forceFresh = false}) async {
     setState(() => _isFetchingLocation = true);
     try {
-      final pos = await _locationService.getCurrentLocation();
+      final pos = await _locationService.getCurrentLocation(forceFresh: forceFresh);
       final placeName = await _locationService.getPlaceNameFromCoordinates(
         pos.latitude,
         pos.longitude,
@@ -235,6 +235,27 @@ class _AddEquipmentScreenState extends State<AddEquipmentScreen> {
     setState(() => _isSaving = true);
 
     try {
+      double? finalLat = _latitude;
+      double? finalLon = _longitude;
+
+      if (!_useGpsLocation) {
+        final resolved = await _locationService.geocodeAddress(
+          finalLocation,
+          nearLat: _latitude,
+          nearLon: _longitude,
+        );
+        if (resolved != null) {
+          finalLat = resolved.latitude;
+          finalLon = resolved.longitude;
+        } else if (_isEditMode &&
+            widget.equipmentToEdit?.location.trim().toLowerCase() !=
+                finalLocation.toLowerCase()) {
+          // Avoid carrying stale GPS coords when owner explicitly entered a different address
+          finalLat = null;
+          finalLon = null;
+        }
+      }
+
       final imageUrl = await _uploadImageIfNeeded();
 
       final cleanedPrice = _priceController.text.replaceAll(RegExp(r'[^0-9.]'), '');
@@ -248,8 +269,8 @@ class _AddEquipmentScreenState extends State<AddEquipmentScreen> {
           description: _descriptionController.text.trim(),
           imageUrl: imageUrl,
           location: finalLocation,
-          latitude: _latitude,
-          longitude: _longitude,
+          latitude: finalLat,
+          longitude: finalLon,
           powerHp: _hpController.text.trim().isNotEmpty ? _hpController.text.trim() : '45 HP',
           fuelType: _fuelController.text.trim().isNotEmpty ? _fuelController.text.trim() : 'Diesel',
         );
@@ -281,8 +302,8 @@ class _AddEquipmentScreenState extends State<AddEquipmentScreen> {
         ownerName: owner.fullName,
         isAvailable: true,
         location: finalLocation,
-        latitude: _latitude,
-        longitude: _longitude,
+        latitude: finalLat,
+        longitude: finalLon,
         createdAt: DateTime.now(),
         powerHp: _hpController.text.trim().isNotEmpty ? _hpController.text.trim() : '45 HP',
         fuelType: _fuelController.text.trim().isNotEmpty ? _fuelController.text.trim() : 'Diesel',
@@ -808,7 +829,7 @@ class _AddEquipmentScreenState extends State<AddEquipmentScreen> {
                           )
                         else
                           InkWell(
-                            onTap: _fetchGpsLocation,
+                            onTap: () => _fetchGpsLocation(forceFresh: true),
                             child: const Padding(
                               padding: EdgeInsets.all(2),
                               child: Icon(Icons.refresh, size: 18, color: Color(0xFF1B5E20)),

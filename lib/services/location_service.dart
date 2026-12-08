@@ -174,6 +174,18 @@ class LocationService {
     return '${lat.toStringAsFixed(4)}° N, ${lon.toStringAsFixed(4)}° E';
   }
 
+  static final Map<String, LocationPlace?> _geocodeCache = {};
+
+  /// Stream real-time position updates as device moves or GPS accuracy improves
+  Stream<Position> getRealtimePositionStream() {
+    return Geolocator.getPositionStream(
+      locationSettings: const LocationSettings(
+        accuracy: LocationAccuracy.best,
+        distanceFilter: 50,
+      ),
+    );
+  }
+
   /// Forward-geocode a village, town, or city search query into real coordinates.
   Future<List<LocationPlace>> searchPlaces(String query) async {
     final trimmed = query.trim();
@@ -219,6 +231,64 @@ class LocationService {
     } catch (_) {}
 
     return [];
+  }
+
+  /// Best-effort cached forward-geocoding for equipment addresses like "Dibbur,karnataka"
+  /// When [nearLat] and [nearLon] are provided, prefers the closest matching town/village.
+  Future<LocationPlace?> geocodeAddress(
+    String rawAddress, {
+    double? nearLat,
+    double? nearLon,
+  }) async {
+    final normalized = rawAddress.trim().toLowerCase();
+    if (normalized.length < 2) return null;
+    if (_geocodeCache.containsKey(normalized)) {
+      return _geocodeCache[normalized];
+    }
+
+    final parts = rawAddress
+        .split(',')
+        .map((p) => p.trim())
+        .where((p) => p.isNotEmpty)
+        .toList();
+
+    final candidates = <String>[
+      rawAddress.trim(),
+      if (parts.length > 1) parts.join(', '),
+      if (parts.length >= 2) '${parts.first}, ${parts.last}',
+      if (parts.isNotEmpty) '${parts.first}, Karnataka, India',
+      if (parts.isNotEmpty) '${parts.first}, India',
+    ];
+
+    for (final q in candidates.toSet()) {
+      final results = await searchPlaces(q);
+      if (results.isNotEmpty) {
+        LocationPlace chosen = results.first;
+        if (nearLat != null && nearLon != null && results.length > 1) {
+          results.sort((a, b) {
+            final da = calculateDistanceInKm(
+              startLatitude: nearLat,
+              startLongitude: nearLon,
+              endLatitude: a.latitude,
+              endLongitude: a.longitude,
+            );
+            final db = calculateDistanceInKm(
+              startLatitude: nearLat,
+              startLongitude: nearLon,
+              endLatitude: b.latitude,
+              endLongitude: b.longitude,
+            );
+            return da.compareTo(db);
+          });
+          chosen = results.first;
+        }
+        _geocodeCache[normalized] = chosen;
+        return chosen;
+      }
+    }
+
+    _geocodeCache[normalized] = null;
+    return null;
   }
 
   /// Format position into a readable string

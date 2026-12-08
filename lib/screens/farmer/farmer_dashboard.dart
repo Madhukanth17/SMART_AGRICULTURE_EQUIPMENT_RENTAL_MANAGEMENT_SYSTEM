@@ -35,10 +35,13 @@ class _FarmerDashboardState extends State<FarmerDashboard> {
 
   // Real GPS location & radius filter state
   Position? _currentPosition;
-  String _locationAreaName = 'Detecting location...';
+  String _locationAreaName = 'Detecting real-time location...';
   bool _filterNearby10Km = false;
   bool _isLocating = true;
   bool _isApproximateFix = false;
+  StreamSubscription<Position>? _positionStreamSub;
+  final Map<String, LocationPlace?> _resolvedEquipmentPlaces = {};
+  final Set<String> _resolvingAddresses = {};
 
   final List<String> _categories = [
     'All',
@@ -96,17 +99,109 @@ class _FarmerDashboardState extends State<FarmerDashboard> {
         speedAccuracy: 0,
       );
       _locationAreaName = savedUser.location;
-      _isLocating = false;
-      _isApproximateFix = false;
-    } else {
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        _requestUserLocation();
-      });
     }
+
+    // Always detect real-time location on startup and subscribe to live movement updates
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _requestUserLocation(forceFresh: true);
+      _startRealtimeLocationStream();
+    });
+  }
+
+  void _startRealtimeLocationStream() {
+    _positionStreamSub?.cancel();
+    _positionStreamSub = _locationService.getRealtimePositionStream().listen(
+      (pos) async {
+        final placeName = await _locationService.getPlaceNameFromCoordinates(
+          pos.latitude,
+          pos.longitude,
+        );
+        if (!mounted) return;
+        final isApprox = LocationService.isApproximateLocation(pos);
+        setState(() {
+          _currentPosition = pos;
+          _locationAreaName = placeName;
+          _isLocating = false;
+          _isApproximateFix = isApprox;
+        });
+        _authService.updateProfile(
+          fullName: AuthService.currentUser?.fullName ?? 'MADHUKANTH',
+          profileImageUrl: AuthService.currentUser?.profileImageUrl,
+          location: placeName,
+          latitude: pos.latitude,
+          longitude: pos.longitude,
+        );
+      },
+      onError: (_) {},
+    );
+  }
+
+  void _ensureEquipmentPlaceResolved(String address) {
+    final key = address.trim().toLowerCase();
+    if (key.length < 2 ||
+        _resolvedEquipmentPlaces.containsKey(key) ||
+        _resolvingAddresses.contains(key)) {
+      return;
+    }
+    _resolvingAddresses.add(key);
+    _locationService
+        .geocodeAddress(
+          address,
+          nearLat: _currentPosition?.latitude,
+          nearLon: _currentPosition?.longitude,
+        )
+        .then((place) {
+      _resolvingAddresses.remove(key);
+      if (!mounted) return;
+      setState(() {
+        _resolvedEquipmentPlaces[key] = place;
+      });
+    });
+  }
+
+  double? _computeEquipmentDistanceKm(EquipmentModel eq) {
+    if (_currentPosition == null) return null;
+
+    double? targetLat = eq.latitude;
+    double? targetLon = eq.longitude;
+
+    final locKey = eq.location.trim().toLowerCase();
+    if (locKey.length >= 2) {
+      _ensureEquipmentPlaceResolved(eq.location);
+      final resolved = _resolvedEquipmentPlaces[locKey];
+      if (resolved != null) {
+        if (targetLat == null || targetLon == null) {
+          targetLat = resolved.latitude;
+          targetLon = resolved.longitude;
+        } else {
+          // If stored coords differ > 15 km from the typed address (e.g. saved with stale IP coords),
+          // prefer the actual geocoded address coordinates.
+          final storedVsAddressKm = LocationService.calculateDistanceInKm(
+            startLatitude: targetLat,
+            startLongitude: targetLon,
+            endLatitude: resolved.latitude,
+            endLongitude: resolved.longitude,
+          );
+          if (storedVsAddressKm > 15.0) {
+            targetLat = resolved.latitude;
+            targetLon = resolved.longitude;
+          }
+        }
+      }
+    }
+
+    if (targetLat == null || targetLon == null) return null;
+    return LocationService.calculateDistanceInKm(
+      startLatitude: _currentPosition!.latitude,
+      startLongitude: _currentPosition!.longitude,
+      endLatitude: targetLat,
+      endLongitude: targetLon,
+    );
   }
 
   @override
   void dispose() {
+    _positionStreamSub?.cancel();
     _searchController.dispose();
     super.dispose();
   }
@@ -138,16 +233,14 @@ class _FarmerDashboardState extends State<FarmerDashboard> {
         _isApproximateFix = isApprox;
       });
 
-      // Only persist automatically when GPS fix is accurate; avoid saving coarse IP estimates
-      if (!isApprox) {
-        _authService.updateProfile(
-          fullName: AuthService.currentUser?.fullName ?? 'MADHUKANTH',
-          profileImageUrl: AuthService.currentUser?.profileImageUrl,
-          location: placeName,
-          latitude: pos.latitude,
-          longitude: pos.longitude,
-        );
-      }
+      // Always keep current live location synced to profile so distances stay accurate
+      _authService.updateProfile(
+        fullName: AuthService.currentUser?.fullName ?? 'MADHUKANTH',
+        profileImageUrl: AuthService.currentUser?.profileImageUrl,
+        location: placeName,
+        latitude: pos.latitude,
+        longitude: pos.longitude,
+      );
 
       if (showFeedback && mounted) {
         if (isApprox || kIsWeb) {
@@ -1275,17 +1368,12 @@ class _FarmerDashboardState extends State<FarmerDashboard> {
                     .toList();
               }
 
-              // Calculate distance in km from farmer's current GPS position
+              // Calculate real-time distance in km from farmer's live GPS position
               final Map<String, double> distanceMap = {};
               if (_currentPosition != null) {
                 for (final eq in equipmentList) {
-                  if (eq.latitude != null && eq.longitude != null) {
-                    final dist = LocationService.calculateDistanceInKm(
-                      startLatitude: _currentPosition!.latitude,
-                      startLongitude: _currentPosition!.longitude,
-                      endLatitude: eq.latitude!,
-                      endLongitude: eq.longitude!,
-                    );
+                  final dist = _computeEquipmentDistanceKm(eq);
+                  if (dist != null) {
                     distanceMap[eq.id] = dist;
                   }
                 }
@@ -1309,6 +1397,15 @@ class _FarmerDashboardState extends State<FarmerDashboard> {
                          item.description.toLowerCase().contains(q);
                 }).toList();
               }
+
+              // Sort: Available machines first, then nearest distance first
+              equipmentList.sort((a, b) {
+                if (a.isAvailable && !b.isAvailable) return -1;
+                if (!a.isAvailable && b.isAvailable) return 1;
+                final da = distanceMap[a.id] ?? double.infinity;
+                final db = distanceMap[b.id] ?? double.infinity;
+                return da.compareTo(db);
+              });
 
               return CustomScrollView(
                 slivers: [
